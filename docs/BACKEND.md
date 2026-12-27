@@ -21,3 +21,6 @@ Brief length 1–300. Budget ₹1–10,000,000. Scenario is normal, impersonatio
 
 ## Extension
 For a second operator move active-run ownership into a database transaction, partition runs by owner, authenticate requests and move signing into separate processes. Replace snapshot updates with append-only event rows and a unique reward key per run, skill and actor before adding retries across restarts.
+
+## Phase 2 decision records
+Each run holds an ordered decisions array of agent, source, choice and seconds. These are raw proposals. Events identify policy overrides, and result.priority, metric and secondary contain the applied policy. A fallback field records the first inference error class. A model timeout disables further calls for that task. Stop cancels the HTTP wait without applying late answers. Three calls are expected for a successful normal run, with another call for a replacement analyst in bad work mode.

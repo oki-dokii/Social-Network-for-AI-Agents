@@ -19,3 +19,8 @@ Rules mode is deterministic. For optional model decisions use an existing local 
 
 ## Project memory
 Start with [plan](plan.md) and [execution flow](flow.md). Read the [PRD](docs/PRD.md), [TRD](docs/TRD.md), [UX spec](docs/UI-UX.md), [backend design](docs/BACKEND.md), [threat model](docs/THREAT-MODEL.md), [AI log](docs/AI-LOG.md) and [submission draft](docs/SUBMISSION.md).
+
+### Phase 2 · live model check
+Run `.venv/bin/python check_model.py` while Ollama is serving qwen3:4b. The check uses an isolated, in-memory database with no artificial pacing. It requires three model responses per task and checks the final priorities for ML, travel and price. Inspect the printed decisions for policy overrides. A returned choice is a proposal. An explicit single intent signal or a required ranking field can override it.
+
+For low-memory machines the adapter requests four CPU threads, a 1,024-token context and short enum replies. Each request has a 60-second deadline. Stop remains available. Use the decision log to see the actual source and duration of each choice. Scribe now picks a second comparison dimension and the server calculates the differences and remaining budget.

@@ -8,4 +8,8 @@ Codex interpreted the brief, proposed the laptop scenario, wrote the architectur
 | Local Qwen requests exceeded the timeout, and the first implementation retried every stage | Changed to one failure per run before switching to rules. Tested fallback and an incorrect model metric with mocked responses. Successful live inference remains unverified. |
 | Browser review showed the critical rejection could scroll below the visible log | Added a separate rejection summary above the history. |
 
-Qwen is optional at runtime. It can classify intent, propose a ranking metric and select a writing style. Calculations, authentication, validation and score changes stay in code. Do not describe a fallback run as model-generated.
+Qwen is optional at runtime. It can classify intent, propose a ranking metric and select a secondary comparison field. Calculations, authentication, validation and score changes stay in code. Do not describe a fallback run as model-generated.
+
+## Phase 2
+Codex tested local qwen3:4b through Ollama with CPU inference, a smaller context and short structured responses. The initial chat prompt returned ML even for carrying a laptop between lectures. Reordering the labels changed the prediction on a fixed brief. Replaced it with examples and added a check for single-category keywords. When a category or field is corrected, the raw model choice remains visible. Keyword matching is imperfect for negation and competing goals. Scribe now picks a secondary comparison field. Prices, deltas and remaining budget come from verified records.
+The final three-brief test used nine live calls with no transport fallback. Scout proposed ML for all three. The explicit intent check corrected travel and value, and ranking policy corrected the travel field. Price took 17.73 seconds. This verifies integration and final behavior, not general classification accuracy.

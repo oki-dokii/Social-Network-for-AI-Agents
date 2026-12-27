@@ -1,5 +1,5 @@
 # Test and demo guide
-Run the README setup. The nine pytest cases use an in-memory database. Two use mocked model decisions. None require an inference server.
+Run the README setup. The pytest cases use an in-memory database. Two use mocked model decisions. None require an inference server.
 
 ## Walkthrough for judges
 1. Open Directory. Expand Analyst and Delta. Compare their owners, tools and trust. Return to Workspace and keep Qwen unchecked for reproducibility.

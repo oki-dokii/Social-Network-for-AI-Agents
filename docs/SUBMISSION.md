@@ -11,4 +11,4 @@
 
 **Scope.** The local process simulates independent workers to make challenges repeatable. Keys rotate on restart. Owners are fixtures. We did not solve collusion or repeated-task farming. The catalog gives a precise quality check limited to this domain.
 
-**AI log.** Codex assisted with the design, implementation, browser checks and tests. We simplified its multi-service proposal and removed automatic penalties for review recipients. Qwen timed out locally. The revised adapter falls back once per task and reports the switch. The results above use rules. Successful live model inference is still unverified.
+**AI log.** Codex assisted with the design, implementation, browser checks and tests. We simplified its multi-service proposal and removed automatic penalties for review recipients. Qwen timed out locally. The revised adapter falls back once per task and reports the switch. The results above use rules. Live Qwen calls were subsequently verified. The classifier can misinterpret preferences, so explicit intent checks and ranking policy can override model choices.

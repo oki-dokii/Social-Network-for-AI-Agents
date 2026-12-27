@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import uuid
+import time
 from typing import Literal
 
 import httpx
@@ -62,15 +63,23 @@ async def execute(r):
     model_enabled = r["model"]
     async def decide(prompt, options, default):
         nonlocal model_enabled
+        source = "Rules"
+        result = default
+        started = time.monotonic()
         if model_enabled:
+            record(r, f"{name} · waiting for local Qwen")
             try:
-                result = await net.choose(prompt, options, int(os.getenv("MODEL_PORT", "11434")))
-                record(r, f"Qwen · {result}")
-                return result
-            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                async with asyncio.timeout(60):
+                    result = await net.choose(prompt, options, int(os.getenv("MODEL_PORT", "11434")))
+                source = "Qwen"
+            except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError) as exc:
                 model_enabled = False
-                record(r, f"Model unavailable or invalid · using rules ({default})")
-        return default
+                r["fallback"] = type(exc).__name__
+                record(r, f"Qwen unavailable ({r['fallback']}) · using rules for remaining steps")
+        elapsed = round(time.monotonic() - started, 2)
+        r["decisions"].append(dict(agent=name, source=source, choice=result, seconds=elapsed))
+        record(r, f"{name} · {source} · {result} · {elapsed}s")
+        return result
 
     try:
         await asyncio.sleep(delay)
@@ -101,9 +110,18 @@ async def execute(r):
                 await asyncio.sleep(delay)
                 if skill == "Research":
                     brief = r["brief"].lower()
-                    default = ("Travel" if any(w in brief for w in ["light","travel","portable"])
-                               else "Value" if any(w in brief for w in ["cheap","value","lowest"]) else "ML")
-                    priority = await decide("Classify laptop use: " + brief, list(net.POLICY), default)
+                    explicit = net.explicit_goal(brief)
+                    default = explicit or "ML"
+                    priority = await decide(
+                        'Classify laptop use as Travel, ML or Value.\n'
+                        'Request: I need something inexpensive.\nAnswer: "Value"\n'
+                        'Request: running neural networks.\nAnswer: "ML"\n'
+                        'Request: bringing it to work by bus.\nAnswer: "Travel"\n'
+                        f'Request: {brief}',
+                        ["Travel", "Value", "ML"], default)
+                    if explicit and priority != explicit:
+                        record(r, f"Overrode {priority} · brief explicitly indicates {explicit}")
+                        priority = explicit
                     rows = actor.call(tool, r["budget"])
                     if not rows:
                         raise ValueError("No laptops within budget. Try ₹54,900 or more.")
@@ -111,7 +129,9 @@ async def execute(r):
                     detail = f"{priority} · {len(rows)} affordable models"
                 elif skill == "Analysis":
                     metric = net.POLICY[priority]
-                    proposed = await decide(f"Choose ranking field for {priority}. ML uses gpu, Travel grams, Value price.",
+                    proposed = await decide('Match laptop needs to specifications.\n'
+                                            'Value\nAnswer: "price"\nTravel\nAnswer: "grams"\nML\nAnswer: "gpu"\n'
+                                            + priority,
                                             list(net.LABEL), metric)
                     if proposed != metric:
                         record(r, f"Overrode {proposed} · {priority} requires {metric}")
@@ -120,19 +140,26 @@ async def execute(r):
                     detail = net.LABEL[metric]
                     if not ok:
                         excluded.add(name)
-                        credit(r, name, -25, f"Rejected comparison · {comparison[0]['name']} quoted ₹{comparison[0]['price']} fails catalog check · rediscovering")
+                        bad = comparison[0]
+                        actual = next((p["price"] for p in net.CATALOG if p["name"] == bad["name"]), 0)
+                        credit(r, name, -25, f"Rejected comparison · {bad['name']} quoted ₹{bad['price']} vs catalog ₹{actual:,} · rediscovering")
                         await asyncio.sleep(delay)
                         continue
                 else:
-                    style = await decide("Pick a report style for " + r["brief"], ["Direct","Advisory"], "Direct")
-                    report = actor.call(tool, (comparison, metric, style))
-                    ok = accept(name, tool, report) and comparison[0]["name"] in report
+                    options = [key for key in net.LABEL if key != metric]
+                    secondary = await decide(
+                        f"Primary field is {metric}. Choose a SECOND field to compare with the runner-up. "
+                        f"Prefer gpu for performance, price for affordability, grams for portability. Brief: {brief}",
+                        options, "price" if metric == "gpu" else "gpu")
+                    facts = (comparison, metric, secondary, r["budget"])
+                    report = actor.call(tool, facts)
+                    ok = accept(name, tool, report) and report == net.compose(*facts)
                     detail = "report ready"
                 if not ok:
                     raise ValueError("Verification failed")
                 credit(r, name, 5, f"Verified · {detail}")
                 break
-        r.update(state="completed", result=dict(report=report, rows=comparison))
+        r.update(state="completed", result=dict(report=report, rows=comparison, priority=priority, metric=metric, secondary=secondary))
         record(r, "Recommendation delivered")
     except asyncio.CancelledError:
         raise
@@ -151,7 +178,7 @@ async def start(data: Brief):
     global current, worker
     if current and current["state"] == "running":
         raise HTTPException(409, "Task already running")
-    current = dict(**data.model_dump(), id=uuid.uuid4().hex, state="running", events=[], team={},
+    current = dict(**data.model_dump(), id=uuid.uuid4().hex, state="running", events=[], team={}, decisions=[],
                    scores=scores if data.scenario=="normal" else copy.deepcopy(base))
     record(current, "Task opened · " + data.scenario)
     worker = asyncio.create_task(execute(current))

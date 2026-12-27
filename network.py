@@ -1,5 +1,6 @@
 """Local registry, signed results and independent catalog checks."""
 import json
+import re
 from dataclasses import dataclass, field
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.exceptions import InvalidSignature
@@ -11,6 +12,16 @@ CATALOG = [
     dict(name="Vector Pro", price=78900, gpu=8, ram=32, grams=2070),
     dict(name="Nova Max", price=95000, gpu=12, ram=32, grams=2350),
 ]
+def explicit_goal(brief):
+    patterns = {
+        "Travel": r"\b(lightweight|light|travel|portab\w*|commut\w*|carry\w*|backpack)\b",
+        "Value": r"\b(cheap\w*|value|lowest (?:possible )?(?:price|cost)|affordable|save money)\b",
+        "ML": r"\b(machine learning|ml|gpu|deep learning|neural networks?)\b",
+    }
+    matches = [goal for goal, pattern in patterns.items() if re.search(pattern, brief)]
+    return matches[0] if len(matches) == 1 else None
+
+
 POLICY = {"ML": "gpu", "Travel": "grams", "Value": "price"}
 LABEL = {"gpu": "most GPU memory", "grams": "lowest weight", "price": "lowest price"}
 TOOLS = {"Research": "filter_catalog", "Analysis": "compare", "Writing": "compose"}
@@ -47,10 +58,29 @@ class Agent:
             if self.name == "Mirage":
                 result[0] = dict(result[0], price=1)
             return result
-        rows, metric, style = data
-        best = rows[0]
-        intro = "Top pick" if style == "Direct" else "Best fit for this brief"
-        return f"{intro} · {best['name']} offers the {LABEL[metric]} among qualifying laptops."
+        return compose(*data)
+
+
+def compose(rows, metric, secondary, budget):
+    best = rows[0]
+    remaining = budget - best["price"]
+    if len(rows) == 1:
+        return f"{best['name']} is the only qualifying laptop. ₹{remaining:,} remains in budget."
+    other = rows[1]
+    def difference(key):
+        delta = best[key] - other[key]
+        if not delta:
+            return "the same " + {"gpu":"GPU memory","grams":"weight","price":"price"}[key]
+        if key == "grams":
+            return f"{abs(delta)} g " + ("heavier" if delta > 0 else "lighter")
+        if key == "price":
+            return f"₹{abs(delta):,} " + ("more expensive" if delta > 0 else "cheaper")
+        return f"{abs(delta)} GB " + ("more" if delta > 0 else "less") + " GPU memory"
+    def phrase(key):
+        return ("has " if key == "gpu" else "is ") + difference(key)
+    return (f"{best['name']} has the {LABEL[metric]} within budget. Compared with {other['name']}, "
+            f"it {phrase(metric)} and {phrase(secondary)}. "
+            f"₹{remaining:,} remains in budget.")
 
 agents = {seed[0]: Agent(*seed) for seed in SEEDS}
 keys = {n: a.key.public_key() for n, a in agents.items()}
@@ -93,15 +123,22 @@ def review_allowed(reviewer, target, completed):
 
 async def choose(prompt, options, port):
     """A local model may choose only a member of the given enum."""
-    async with httpx.AsyncClient(timeout=25, trust_env=False) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(55, connect=2), trust_env=False) as client:
         response = await client.post(f"http://127.0.0.1:{port}/api/generate", json={
             "model": "qwen3:4b", "think": False, "stream": False,
-            "prompt": prompt + " Return one JSON string from " + str(options),
+            "raw": True,
+            "prompt": prompt.replace("<|", "") + "\nAnswer: ",
             "format": {"type": "string", "enum": options},
-            "options": {"temperature": 0, "num_predict": 20},
+
+            "options": {"stop": ["<|im_end|>"], "temperature": 0, "num_predict": 12, "num_ctx": 1024, "num_gpu": 0, "num_thread": 4},
         })
         response.raise_for_status()
-        value = json.loads(response.json()["response"])
+        payload = response.json()
+        if not isinstance(payload, dict) or not payload.get("done") or payload.get("done_reason") == "length":
+            raise ValueError("Incomplete model reply")
+        if not isinstance(payload.get("response"), str):
+            raise ValueError("Missing model choice")
+        value = json.loads(payload["response"])
         if value not in options:
             raise ValueError("Invalid model choice")
         return value

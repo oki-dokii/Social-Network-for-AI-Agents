@@ -66,12 +66,48 @@ def test_model_policy(monkeypatch, available):
         calls.append(prompt)
         if not available:
             raise ValueError("offline")
-        return ["Travel","gpu","Advisory"][len(calls)-1]
+        return ["Travel","gpu","price"][len(calls)-1]
     monkeypatch.setattr(net,"choose",choose)
     async def task():
-        r = await app.start(app.Brief(brief="ML",budget=80000,model=True))
+        r = await app.start(app.Brief(brief="between lectures",budget=80000,model=True))
         await app.worker
         return r
     r=asyncio.run(task())
     assert r["result"]["rows"][0]["name"] == ("Luma Air" if available else "Vector Pro")
     assert len(calls) == (3 if available else 1)
+
+def test_comparison_evidence():
+    result = run()["result"]
+    assert "4 GB more GPU memory" in result["report"]
+    assert "₹9,000 more expensive" in result["report"]
+    assert "₹1,100 remains" in result["report"]
+    assert "only qualifying" in run(budget=54900)["result"]["report"]
+    assert "₹78,900" in next(e for e in run("bad")["events"] if "Rejected" in e)
+
+
+def test_model_cancellation(monkeypatch):
+    async def task():
+        entered = asyncio.Event()
+        async def stall(*args):
+            entered.set()
+            await asyncio.sleep(30)
+        monkeypatch.setattr(net, "choose", stall)
+        r = await app.start(app.Brief(brief="ML", budget=80000, model=True))
+        await asyncio.wait_for(entered.wait(), 1)
+        await app.cancel(r["id"])
+        with pytest.raises(asyncio.CancelledError):
+            await app.worker
+        assert r["state"] == "cancelled"
+        assert not r["decisions"]
+        assert "result" not in r
+    asyncio.run(task())
+
+@pytest.mark.parametrize("brief,goal", [
+    ("carry my laptop", "Travel"),
+    ("lowest possible price", "Value"),
+    ("machine learning", "ML"),
+    ("cheap portable laptop", None),
+    ("flight simulator", None),
+])
+def test_goal_signals(brief, goal):
+    assert net.explicit_goal(brief) == goal
