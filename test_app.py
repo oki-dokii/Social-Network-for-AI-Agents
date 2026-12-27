@@ -111,3 +111,14 @@ def test_model_cancellation(monkeypatch):
 ])
 def test_goal_signals(brief, goal):
     assert net.explicit_goal(brief) == goal
+
+
+def test_snapshot_history():
+    previous = run()
+    attack = run("bad")
+    history = asyncio.run(app.history())
+    assert [entry["id"] for entry in history[:2]] == [attack["id"], previous["id"]]
+    assert len(attack["times"]) == len(attack["events"])
+    assert attack["times"] == sorted(attack["times"])
+    assert {"agent": "Mirage", "skill": "Analysis", "before": 98, "after": 73} in history[0]["credits"]
+    assert not any(item["agent"] == "Mirage" for item in history[1]["credits"])

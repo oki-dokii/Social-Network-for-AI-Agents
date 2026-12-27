@@ -21,3 +21,8 @@ The user selected a self-recovering AI-agent network with a fictional procuremen
 
 ## Decisions to carry forward
 One process, fixed tools, catalog as truth, no paid services. Static UI and polling replace the earlier Next.js and SSE proposal to keep setup short. A ledger snapshot replaces six normalized tables for this single-user build. No general messaging, owner verification or independent agent processes. Read AGENTS.md before changes and update this file after verification.
+
+## Phase 3 delivery
+Four responsive views, interactive role and agent cards, animated handoffs, timestamped decisions, replayable history dialogs, normal trust charts and isolated attack launchers. History covers the newest 50 snapshots. Earlier records retain sequence numbers and lack structured credits. Verified 17 pytest cases plus check_ui.py at 1440 and 390 px. Reload open browser tabs to pick up changed static assets.
+
+Phase 4 should prioritize repeated-owner reward limits, stable key storage with restart tests, and clearer handling of conflicting priorities. Do not treat the current simulator as a hardened multi-user service.

@@ -24,3 +24,6 @@ For a second operator move active-run ownership into a database transaction, par
 
 ## Phase 2 decision records
 Each run holds an ordered decisions array of agent, source, choice and seconds. These are raw proposals. Events identify policy overrides, and result.priority, metric and secondary contain the applied policy. A fallback field records the first inference error class. A model timeout disables further calls for that task. Stop cancels the HTTP wait without applying late answers. Three calls are expected for a successful normal run, with another call for a replacement analyst in bad work mode.
+
+## Phase 3 history
+GET /api/history returns the newest 50 snapshots projected to id, state, scenario, scores, credits and team. GET /api/tasks/{id} returns the full stored trace. For new events, times contains aligned Unix seconds, and credits records the agent, skill, before and after for each trust decision. Legacy runs lack timestamps and structured credits. Their saved scores remain usable. The UI labels older events by sequence number.

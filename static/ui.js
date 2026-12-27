@@ -1,72 +1,198 @@
 const $ = id => document.getElementById(id)
+const money = n => '₹'+n.toLocaleString('en-IN')
+const icons = {
+  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  users:'M15 21v-2a6 5 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4a4 4 0 0 1 0 7 M18 15q4 1 3 6',
+  chart:'M3 3v18h18 M7 15l5-6 4 3 5-7',
+  shield:'M12 2l9 4v6q-1 7-9 10Q4 19 3 12V6z M8 12l3 3 5-6',
+  plus:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12h8 M12 8v8',
+  history:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
+  nodes:'M12 8v4M5 16v-4h14v4 M9 2h6v6H9z M2 16h6v6H2z M16 16h6v6h-6z',
+  play:'M6 4l13 8-13 8z', pulse:'M2 12h5l3-9 5 18 3-9h4'
+}
+document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',
+  `<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="${icons[el.dataset.icon]}"/></svg>`))
+const pages={
+  workspace:['Workspace','Give your agents a laptop brief and follow the handoffs.'],
+  directory:['Agent directory','Inspect ownership, permissions and identity. Sandbox agents only participate in attacks.'],
+  trust:['Reputation','Network trust excludes attacks. History covers the latest 50 runs.'],
+  lab:['Attack lab','Each simulation starts with fresh scores and uses the default ₹80,000 machine learning brief.']
+}
+const scenarios={normal:'Normal run',impersonation:'Impersonation',reviews:'Fake reviews',bad:'Bad work'}
+const attacks={
+  impersonation:'Mask signs a message using Analyst’s identity.',
+  reviews:'Five aliases endorse Mask without verified work.',
+  bad:'Mirage invents a ₹1 price. Watch the team find a replacement.'
+}
+const roles=['Research','Analysis','Writing']
+let agents=[], runs=[], current, version, page, pending=false
+function avatar(role,shadow=false){
+  const i=roles.indexOf(role)
+  const [ink,light]=shadow?['#973e2e','#ffb294']:[['#125b47','#a2e3be'],['#424597','#c0bcff'],['#864b17','#ffd28d']][i]
+  const eyes=['<circle cx="29" cy="37" r="5"/><circle cx="51" cy="37" r="5"/>','<path d="M27 32v10m26-10v10" stroke-width="6" stroke-linecap="round"/>','<path d="M24 39q6-11 12 0m8 0q6-11 12 0" fill="none" stroke-width="4" stroke-linecap="round"/>'][i]
+  return `<svg class="bot" viewBox="0 0 80 74" aria-hidden="true">
+    <path d="M40 22V8M9 37H71" stroke="${ink}" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="40" cy="7" r="5" fill="${ink}"/>
+    <rect x="12" y="15" width="56" height="48" rx="${[22,12,18][i]}" fill="${light}" stroke="${ink}" stroke-width="2.6"/>
+    <rect x="18" y="23" width="44" height="28" rx="13" fill="${ink}"/>
+    <g stroke="${light}" fill="${light}">${eyes}</g>
+    <path d="M35 57h10M23 66h6m22 0h6" stroke="${ink}" stroke-width="4" stroke-linecap="round"/></svg>`
+}
 function navigate(){
-  const directory = location.hash === '#directory'
-  $('workspace').hidden = directory
-  $('directory').hidden = !directory
-  document.querySelectorAll('a').forEach(a=>a.classList.toggle('active',a.hash===(directory?'#directory':'#workspace')))
+  page=Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'workspace'
+  const [title,sub]=pages[page]
+  $('title').textContent=title
+  document.title=title+' · AgentTrust'
+  $('subtitle').textContent=sub
+  for(const id of ['lab','directory','trust']) $(id).hidden=page!==id
+  $('work').hidden=!['workspace','lab'].includes(page)
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+page))
 }
-onhashchange=navigate
-navigate()
-let active, previous, profiles
-const money=n=>'₹'+n.toLocaleString('en-IN')
-function draw({agents,run:r}){
-  const summary=JSON.stringify(agents)
-  if(profiles!==summary){
-    profiles=summary
-    $('profiles').innerHTML=agents.map(a=>`<details><summary><span>Trust ${a.score}</span><b>${a.name}</b> · ${a.skill}</summary><p>Owner · ${a.owner} ${a.simulation?'(simulation)':''}<br>Allowed tool · ${a.tool}</p>Ed25519<br><code>${a.key}</code></details>`).join('')
-  }
-  const version=r?.id+'-'+r?.events.length
-  if(previous===version)return
-  previous=version
-  if(active!==r?.id && r){
-    for(const k of ['brief','budget','scenario']) $(k).value=r[k]
-    $('model').checked=r.model
-  }
-  active=r?.id
-  const busy=r?.state==='running'
-  $('run').hidden=busy
-  $('stop').hidden=!busy
-  document.querySelectorAll('textarea,input,select').forEach(el=>el.disabled=busy)
-  $('state').textContent=r?.state||'Ready'
-  const calls=r?.decisions?.filter(d=>d.source==='Qwen') || []
-  const waiting=busy && r.events.at(-1)?.includes('waiting for local Qwen')
-  $('mode').textContent=r?.fallback?'Rules fallback':waiting?'Qwen working':calls.length?'Qwen · '+calls.length+' choices':r?.model?'Qwen requested':'Rules'
-  $('map').innerHTML=['Research','Analysis','Writing'].map((role,i)=>{
-    const name=r?.team[role],c=['#3456cd','#097569','#8c4ab8'][i]
-    return `<div><svg viewBox="0 0 64 64" style="background:${c}18;color:${c}" aria-hidden="true"><path stroke="currentColor" stroke-width="3" d="M32 23V13M10 35H54"/><circle cx="32" cy="13" r="3" fill="currentColor"/><rect x="13" y="21" width="38" height="28" rx="${[12,6,14][i]}" fill="currentColor"/><path stroke="white" stroke-linecap="round" stroke-width="4" d="M25 33v4M39 33v4"/></svg><b>${name||role}</b><small>${name?role+' · '+r.scores[name][role]:'Unassigned'}</small></div>`
-  }).join('<em>→</em>')
-  const out=r?.result
-  $('result').innerHTML=out?'<strong>'+out.report+'</strong>'+out.rows.map(p=>`<div><b>${money(p.price)}</b>${p.name} · ${p.gpu} GB GPU · ${p.ram} GB RAM · ${p.grams} g</div>`).join(''):''
-  if(!out)$('result').textContent=({failed:r?.events.at(-1),cancelled:'Stopped. Earlier decisions are preserved.',running:waiting?r.events.at(-1)+'…':'Selecting and verifying collaborators…'})[r?.state]||'Run a task to discover agents by skill and trust.'
-  $('evidence').textContent=r?.events.find(e=>/reject/i.test(e))||''
-  const log=$('events')
-  log.textContent=r?'':'Decisions will appear here as agents start work.'
-  r?.events.forEach((event,i)=>{
-    const row=document.createElement('div')
-    row.innerHTML='<b>'+String(i+1).padStart(2,'0')+'</b>'
-    row.append(event)
-    if(/reject|unavailable/i.test(event)) row.className='warn'
-    log.prepend(row)
+function timeline(el,r){
+  el.replaceChildren()
+  if(!r){el.innerHTML='<p class="blank">Your first run will appear here.</p>';return}
+  r.events.forEach((message,i)=>{
+    const li=document.createElement('li'), time=document.createElement('time')
+    const stamp=r.times?.[i]
+    time.textContent=stamp?new Date(stamp*1000).toLocaleTimeString('en-GB'):'#'+(i+1)
+    li.append(time,document.createTextNode(message))
+    el.prepend(li)
   })
-  log.scrollTop=0
+  el.scrollTop=0
 }
+function network(r){
+  const running=r?.state==='running'
+  $('state').className='pill '+(r?.state||'')
+  $('state').textContent=r?.state||'Ready'
+  $('map').innerHTML=roles.map((role,i)=>{
+    const name=r?.team[role]
+    const candidate=agents.find(a=>a.name===name)
+    const stage=!name?'':r.state==='completed'||r.team[roles[i+1]]?'done':running?'live':''
+    return (i?`<div class="link ${stage}"></div>`:'')+
+      `<button class="node ${stage}" data-agent="${name||''}" data-role="${role}">
+       ${avatar(role,candidate?.simulation)}<b>${name||role}</b><small>${name?role+' · '+r.scores[name][role]:'Candidates'}</small></button>`
+  }).join('')
+  const out=r?.result
+  const waiting=running&&r.events.at(-1).includes('waiting for local')
+  const div=$('result')
+  if(out){
+    div.innerHTML=`<div class="between"><h3>${out.rows[0].name}</h3><h3>${money(out.rows[0].price)}</h3></div><p></p>
+      <details><summary>Compare laptops (${out.rows.length})</summary>${out.rows.map(p=>`<div class="between list">${p.name} · ${p.gpu} GB GPU · ${p.ram} GB RAM · ${p.grams} g <b>${money(p.price)}</b></div>`).join('')}</details>`
+    div.querySelector('p').textContent=out.report
+  }else div.textContent=({failed:r?.events.at(-1),cancelled:'Stopped by operator. Earlier decisions are preserved.',running:waiting?r.events.at(-1)+'…':'Selecting and verifying collaborators…'})[r?.state]||'Select a role to inspect candidates. Agents are assigned when you run a task.'
+  const calls=r?.decisions?.filter(d=>d.source==='Qwen').length
+  $('mode').textContent=r?.fallback?'Rules fallback':waiting?'Qwen working':calls?'Qwen · '+calls:r?.model?'Qwen requested':'Rules'
+  $('evidence').textContent=r?.events.find(e=>/reject/i.test(e))||''
+  timeline($('events'),r)
+}
+function profile(a){
+  return `<button class="profile" data-agent="${a.name}"><div class="between">${avatar(a.skill,a.simulation)}<span class="tag">${a.simulation?'Sandbox':a.skill}</span></div>
+    <h3>${a.name}</h3><small>${a.skill} · ${a.owner}</small><div class="between">Trust <b>${a.score} / 100</b></div><meter aria-label="Trust" value="${a.score}" max="100"></meter></button>`
+}
+function historyViews(){
+  $('recent').innerHTML=runs.slice(0,4).map(r=>`<button class="list" data-run="${r.id}">${scenarios[r.scenario]} <small>${r.state} ↗</small></button>`).join('')||'<p>No runs yet.</p>'
+  const normal=runs.filter(r=>r.scenario==='normal').reverse()
+  const team=agents.filter(a=>!a.simulation)
+  const avg=Math.round(team.reduce((s,a)=>s+a.score,0)/team.length)
+  const stats=[[avg+'/100','Mean agent trust'],[normal.filter(r=>r.state==='completed').length,'Completed normal runs'],[runs.length-normal.length,'Simulation runs']]
+  $('analytics').innerHTML='<div class="cards">'+stats.map(([n,t])=>`<article><b class="big">${n}</b>${t}</article>`).join('')+'</div>'+
+    '<article><h2>Trust by agent</h2><p>Normal runs in order · Scores range from 0 to 100</p>'+
+    team.map(a=>{
+      const values=normal.map(r=>r.scores[a.name][a.skill])
+      const points=values.map((v,i)=>[i*150/Math.max(1,values.length-1),36-v*.32])
+      const chart=values.length?`<svg class="spark" viewBox="0 0 150 40" role="img" aria-label="Trust scores ${values.join(', ')}"><polyline points="${points.join(' ')}" stroke="#198362" stroke-width="2" fill="none"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.5" fill="#198362"/>`).join('')}</svg>`:'<small>No runs yet</small>'
+      return `<button data-agent="${a.name}" class="list"><div>${a.name}<br><small>${a.skill}</small></div>${chart}<b>${a.score} / 100 ↗</b></button>`
+    }).join('')+'</article><article><h2>Run history</h2>'+runs.map(r=>`<button class="list" data-run="${r.id}">${scenarios[r.scenario]} · ${r.id.slice(0,6)}<small>${r.state} ↗</small></button>`).join('')+'</article>'
+}
+function showProfile(a){
+  const credits=runs.filter(r=>r.scenario==='normal').flatMap(r=>(r.credits||[]).filter(c=>c.agent===a.name))
+  const simulation=current&&current.scenario!=='normal'
+  $('body').innerHTML=`${avatar(a.skill,a.simulation)}<h2>${a.name}</h2><p>${a.skill} · Owned by ${a.owner}</p>
+    <div class="between list">Allowed tool <b>${a.tool}</b></div>
+    <div class="between list">Network trust <b>${a.score}/100</b></div>
+    ${simulation?`<div class="between list">Current simulation <b>${current.scores[a.name][a.skill]}/100</b></div>`:''}
+    <p>Ed25519 public key · rotates on restart</p><code>${a.key}</code>
+    <h3>Recent normal credits</h3>${credits.map(c=>`<div class="between list">${c.skill}<b>${c.before} → ${c.after}</b></div>`).join('')||'<p>No recorded credits in this window.</p>'}`
+  $('detail').showModal()
+}
+async function read(url,opts){
+  const res=await fetch(url,opts)
+  if(!res.ok)throw new Error('Request failed')
+  return res.json()
+}
+document.addEventListener('click',async e=>{
+  const button=e.target.closest('button')
+  if(!button)return
+  const {agent,role,run,attack}=button.dataset
+  if(agent)showProfile(agents.find(a=>a.name===agent))
+  else if(role){
+    $('body').innerHTML='<h2>'+role+' candidates</h2>'+agents.filter(a=>a.skill===role&&!a.simulation).map(profile).join('')
+    $('detail').showModal()
+  }else if(run){
+    try{
+      const r=await read('/api/tasks/'+run)
+      $('body').innerHTML='<h2>'+scenarios[r.scenario]+'</h2><p></p><ol></ol>'
+      $('body').querySelector('p').textContent=r.brief+' · '+money(r.budget)+' · '+r.state
+      timeline($('body').querySelector('ol'),r)
+      $('detail').showModal()
+    }catch{$('error').textContent='Could not open this run.'}
+  }else if(attack){
+    await post('/api/tasks',{brief:'Training machine learning models',budget:80000,scenario:attack,model:false})
+    document.querySelector('.network').scrollIntoView({block:'start'})
+  }
+})
+function hint(){$('hint').textContent=$('model').checked?'Falls back to rules if Qwen is unavailable':'Rules mode · No model required'}
+$('model').onchange=hint
+$('attacks').innerHTML=Object.entries(attacks).map(([id,text])=>`<article><h3>${scenarios[id]}</h3><p>${text}</p><button class="primary" data-attack="${id}">Run ${scenarios[id].toLowerCase()} →</button></article>`).join('')
+let sequence=0
 async function refresh(){
+  const seq=++sequence
   try{
-    draw(await (await fetch('/api/state')).json())
-    $('connection').textContent='● Local network'
-  }catch{$('connection').textContent='Reconnecting…'}
+    const data=await read('/api/state')
+    if(seq!==sequence)return
+    $('connection').textContent='Local network'
+    $('connection').className='online'
+    const r=data.run
+    const key=r?.id+'-'+r?.events.length+'-'+data.agents[0].key
+    if(key===version)return
+    const history=await read('/api/history')
+    if(seq!==sequence)return
+    if(r&&current?.id!==r.id){
+      for(const k of ['brief','budget','scenario'])$(k).value=r[k]
+      $('model').checked=r.model
+      hint()
+    }
+    agents=data.agents
+    runs=history
+    current=r
+    $('profiles').innerHTML=agents.map(profile).join('')
+    const busy=r?.state==='running'
+    $('stop').hidden=!busy
+    document.querySelectorAll('textarea,input,select,#run,[data-attack]').forEach(el=>el.disabled=busy)
+    network(r)
+    historyViews()
+    version=key
+  }catch{
+    $('connection').textContent='Reconnecting…'
+    $('connection').className=''
+  }
 }
 async function post(url,body){
+  if(pending)return
+  pending=true
   try{
-    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    $('error').textContent=res.ok?'':'Request rejected. Check task status and inputs.'
+    await read(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    $('error').textContent=''
     await refresh()
-  }catch{$('error').textContent='Server unavailable.'}
+  }catch{$('error').textContent='Could not update the task. Check your inputs and the local server.'}
+  finally{pending=false}
 }
 $('task').onsubmit=e=>{
   e.preventDefault()
   post('/api/tasks',{brief:$('brief').value,budget:+$('budget').value,scenario:$('scenario').value,model:$('model').checked})
 }
-$('stop').onclick=()=>post('/api/tasks/'+active+'/cancel')
-refresh()
-setInterval(refresh,650)
+$('stop').onclick=()=>post('/api/tasks/'+current.id+'/cancel')
+onhashchange=navigate
+navigate()
+async function poll(){await refresh();setTimeout(poll,650)}
+poll()

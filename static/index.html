@@ -1,18 +1,46 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AgentTrust · Workspace</title><link rel="stylesheet" href="/style.css">
-<header><nav><b><i>✳</i> AgentTrust</b><a href="#workspace">Workspace</a><a href="#directory">Directory</a><small id="connection">Connecting</small></nav></header>
-<main><section id="workspace">
-<h1>Task workspace</h1><p>Find a laptop from a fictional catalog and trace each agent’s decisions.</p>
-<div class="grid"><form id="task">
-<h2>New task</h2>
-<label>What will you use it for?<textarea required maxlength="300" id="brief">Training machine learning models</textarea></label>
-<label>Budget limit (₹)<input type="number" id="budget" min="1" max="10000000" value="80000" required></label>
-<label>Scenario<select id="scenario"><option value="normal">Normal run</option><option value="impersonation">Attack · Impersonation</option><option value="reviews">Attack · Fake reviews</option><option value="bad">Attack · Bad work</option></select></label>
-<small>Attacks use isolated trust scores.</small>
-<label><input id="model" type="checkbox"> Use local Qwen with rules fallback</label>
-<button id="run">Run task →</button><button id="stop" hidden type="button">Stop task</button><p id="error" role="alert"></p>
-</form>
-<div class="right"><article><h2>Agent network <span id="state" role="status">Ready</span></h2><div id="map"></div><div id="result"></div></article>
-<article><h2>Decision log <span id="mode"></span></h2><div id="evidence"></div><div id="events"></div></article></div></div></section>
-<section id="directory" hidden><h1>Agent directory</h1><p>Network trust scores exclude simulation changes. Expand a profile to see its public key.</p><div id="profiles"></div></section></main>
-<script src="/ui.js"></script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentTrust</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<aside>
+<a class="brand" href="#workspace"><svg viewBox="0 0 36 36" width="34" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#11674e"/><path fill="none" stroke="white" stroke-width="2" d="M10 23L18 10L26 23Z"/><g fill="#d6ff9d"><circle cx="10" cy="23" r="4"/><circle cx="26" cy="23" r="4"/><circle cx="18" cy="10" r="4"/></g></svg>AgentTrust</a>
+<nav>
+<a href="#workspace" data-icon="grid">Workspace</a>
+<a href="#directory" data-icon="users">Agents</a>
+<a href="#trust" data-icon="chart">Reputation</a>
+<a href="#lab" data-icon="shield">Attack lab</a>
+</nav>
+<footer><b id="connection">Connecting…</b><small>Local demo · Fictional data</small></footer>
+</aside>
+<main>
+<header><div><h1 id="title">Workspace</h1><p id="subtitle"></p></div>
+<button hidden id="stop" class="danger">Stop task</button></header>
+<div id="error" role="alert"></div>
+<section id="lab" hidden><div id="attacks"></div></section>
+<section id="work">
+<div class="columns">
+<div>
+<form id="task"><h2 data-icon="plus">New task</h2>
+<label for="brief">Laptop use</label><textarea id="brief" maxlength="300" required>Training machine learning models</textarea>
+<label for="budget">Budget limit</label><div class="input"><b>₹</b><input id="budget" type="number" min="1" max="10000000" required value="80000"></div>
+<label for="scenario">Scenario</label><select id="scenario"><option value="normal">Normal run</option><option value="impersonation">Impersonation</option><option value="reviews">Fake reviews</option><option value="bad">Bad work</option></select>
+<label class="toggle"><input type="checkbox" id="model"> Use local Qwen</label>
+<small id="hint">Rules mode · No model required</small>
+<button class="primary" id="run" data-icon="play">Run task</button></form>
+<article class="recent"><h2 data-icon="history">Recent runs</h2><div id="recent"></div></article>
+</div>
+<div>
+<article class="network"><h2 data-icon="nodes">Agent network <span id="state" role="status"></span></h2>
+<div id="map"></div><div id="result"></div></article>
+<article><h2 data-icon="pulse">Decision timeline <small id="mode"></small></h2>
+<div id="evidence"></div><ol id="events"></ol></article>
+</div></div></section>
+<section id="directory" hidden><div id="profiles"></div></section>
+<section id="trust" hidden><div id="analytics"></div></section>
+</main>
+<dialog id="detail"><button class="close" aria-label="Close" onclick="this.parentNode.close()">×</button><div id="body"></div></dialog>
+<script src="/ui.js"></script>
+</body></html>

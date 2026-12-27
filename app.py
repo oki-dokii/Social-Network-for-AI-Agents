@@ -34,6 +34,7 @@ class Brief(BaseModel):
 
 def record(r, message):
     r["events"].append(message)
+    r.setdefault("times", [None] * (len(r["events"]) - 1)).append(time.time())
     with db:
         db.execute("INSERT INTO runs VALUES (?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot",
                    (r["id"], json.dumps(r)))
@@ -49,6 +50,7 @@ def credit(r, name, delta, reason):
     trust = r["scores"][name]
     old = trust[skill]
     trust[skill] = max(0, min(100, old + delta))
+    r.setdefault("credits", []).append(dict(agent=name, skill=skill, before=old, after=trust[skill]))
     record(r, f"{reason} · {name} / {skill} trust {old} → {trust[skill]}")
 
 async def execute(r):
@@ -167,11 +169,19 @@ async def execute(r):
         r["state"] = "failed"
         record(r, str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
 
+@app.get("/api/history")
+async def history():
+    """Latest 50 snapshots, newest first. Earlier snapshots lack credit details."""
+    rows = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 50")
+    return [{key: run.get(key) for key in ("id", "scenario", "state", "scores", "credits", "team")}
+            for run in (json.loads(row[0]) for row in rows)]
+
+
 @app.get("/api/state")
 async def state():
     return {"run":current, "agents":[dict(name=n, owner=a.owner, skill=a.skill,
             tool=net.TOOLS[a.skill], key=net.keys[n].public_bytes_raw().hex(),
-            score=scores[n][a.skill], simulation=n not in normal) for n,a in net.agents.items()]}
+            score=scores[n][a.skill], initial=a.initial, simulation=n not in normal) for n,a in net.agents.items()]}
 
 @app.post("/api/tasks")
 async def start(data: Brief):
