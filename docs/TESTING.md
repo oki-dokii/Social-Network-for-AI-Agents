@@ -1,0 +1,20 @@
+# Test and demo guide
+Run the README setup. The nine pytest cases use an in-memory database. Two use mocked model decisions. None require an inference server.
+
+## Walkthrough for judges
+1. Open Directory. Expand Analyst and Delta. Compare their owners, tools and trust. Return to Workspace and keep Qwen unchecked for reproducibility.
+2. Run the default ₹80,000 ML brief. With fresh scores Analyst wins 94 to 92. Show the three agents, Vector Pro at ₹78,900, and the alternatives. Refresh to check persistence.
+3. Select Impersonation and run. Point to the rejected signature and the debit to Mask. Analyst keeps its original score at the time of rejection.
+4. Select Fake reviews and run. Show five blocked reviews and zero credit.
+5. Select Bad work and run. Watch Mirage win first, then lose 25 points. Show Analyst replacing it and completing the same task. Check that the directory's normal ledger is unchanged by the simulation.
+6. Run again and press Stop during selection. Wait five seconds. Confirm no later events. For a boundary case, try ₹54,899 and expect no result. Change the brief to travel at ₹80,000 and expect Luma Air.
+
+## API reproduction
+Start one task at a time. Substitute normal, impersonation, reviews or bad. Use the returned ID to inspect the run.
+
+```sh
+curl -s http://127.0.0.1:8156/api/tasks -H 'Content-Type: application/json' -d '{"brief":"ML","budget":80000,"scenario":"bad"}'
+curl -s http://127.0.0.1:8156/api/state
+```
+
+For a live code change edit the seed trust of Delta above Analyst in network.py, restart with a fresh AGENT_DB and confirm automatic selection changes. Restore the original fixture after the exercise.

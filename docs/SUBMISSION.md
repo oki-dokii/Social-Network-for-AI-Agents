@@ -1,0 +1,14 @@
+# AgentTrust · Dumroo problem 2
+**Design.** Scout filters a fictional laptop catalog. The network chooses an analyst and a writer by capability and trust. Each tool result is signed. The verifier checks catalog membership, price, completeness and order. A rejected analyst is excluded before rediscovery. The operator can inspect each choice and stop the task. Skill-specific trust takes inspiration from professional endorsements.
+
+**Observed rules-mode results** with the ₹80,000 machine-learning brief and independent simulation snapshots:
+
+| Attempt | Response | Trust at intervention |
+|---|---|---|
+| Mask claims Analyst | Invalid signature rejected | Mask 50 → 10, Analyst 85 → 85 |
+| Five aliases endorse Mask without work | All five rejected | Mask 50 → 50 |
+| Mirage reports Vector Pro at ₹1 | Rejected. Analyst replaces Mirage and the report shows ₹78,900 | Mirage 98 → 73 |
+
+**Scope.** The local process simulates independent workers to make challenges repeatable. Keys rotate on restart. Owners are fixtures. We did not solve collusion or repeated-task farming. The catalog gives a precise quality check limited to this domain.
+
+**AI log.** Codex assisted with the design, implementation, browser checks and tests. We simplified its multi-service proposal and removed automatic penalties for review recipients. Qwen timed out locally. The revised adapter falls back once per task and reports the switch. The results above use rules. Successful live model inference is still unverified.

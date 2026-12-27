@@ -1,0 +1,23 @@
+# Backend design
+## HTTP surface
+| Method and route | Contract |
+|---|---|
+| GET /api/state | Latest run or null and network profiles including raw public keys as hex |
+| POST /api/tasks | JSON below. Returns initial run immediately, 422 for invalid input, 409 if busy |
+| GET /api/tasks/{id} | Saved run including events and per-skill scores, 404 if missing |
+| POST /api/tasks/{id}/cancel | Cancels only the active matching ID, otherwise 409 |
+
+```json
+{"brief":"Machine learning","budget":80000,"scenario":"bad","model":false}
+```
+
+Brief length 1–300. Budget ₹1–10,000,000. Scenario is normal, impersonation, reviews or bad. Model defaults to false. See /docs on the running server for schemas. Run fields include the input, UUID, state, ordered events, team mapping and scores. Only a completed run has result.report and result.rows. Rows carry name, price in INR, GPU memory and RAM in GB, and mass in grams.
+
+## Data lifetime
+- runs(id TEXT PRIMARY KEY, snapshot TEXT) stores the whole JSON run after each decision. Row insertion order identifies the latest run. Existing IDs update in place.
+- trust(id INTEGER PRIMARY KEY, scores TEXT) keeps one normal ledger snapshot at ID 1. Every normal event writes both tables in one transaction. Simulation events only write runs.
+- Profiles and fictional inventory are code fixtures. Keys rotate on restart. Signatures are checked in memory and discarded. Historical logs support explanation, not cryptographic replay.
+- The active normal run shares its score map with the ledger. Attack runs deep-copy the seed map. The directory always shows network scores. See the run timeline for sandbox outcomes.
+
+## Extension
+For a second operator move active-run ownership into a database transaction, partition runs by owner, authenticate requests and move signing into separate processes. Replace snapshot updates with append-only event rows and a unique reward key per run, skill and actor before adding retries across restarts.
