@@ -16,3 +16,6 @@ The final three-brief test used nine live calls with no transport fallback. Scou
 
 ## Phase 3
 Codex built the dashboard and a headless Chrome regression test. Mobile inspection showed the attack buttons returned users to the form before the network. Changed the scroll target to the live network. Added structured credits and timestamps rather than inferring missing details from historical text.
+
+## Phase 4
+Codex implemented identity persistence, reward accounting and the priority selector. Review found that the old rejection branch indexed the first row even when a worker might return no rows. It now handles malformed results and rediscovery without assuming a particular output shape. Regression cases include empty data, null, unknown records and non-record entries. Qwen accuracy was not retrained or remeasured in this phase.

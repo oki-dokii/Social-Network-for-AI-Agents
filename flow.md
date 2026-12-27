@@ -26,3 +26,6 @@ The orchestrator makes discovery calls for the current agent. Identity and revie
 
 ## State transitions
 Idle → running → completed, failed or cancelled. Only running accepts a stop. Failure covers empty inventory, no eligible agent and unexpected errors. A failed attempt can be retried while the run is still running. Terminal records stay readable. Restart marks any interrupted run failed. No automatic resumption or rollback of already verified steps.
+
+## Phase 4 policy checks
+Resolve conflicting goals before opening the run. Discovery excludes workers already assigned to another stage. On successful verification, check equivalent work and the rolling owner limit. Log a withheld reward without suppressing the verified result. Invalid analyst responses always incur the penalty and trigger rediscovery, independent of reward limits. Simulation scores and normal reward reservations are isolated.

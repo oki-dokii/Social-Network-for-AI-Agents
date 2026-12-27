@@ -16,3 +16,6 @@ Use native labels, keyboard controls, visible focus, live status announcements, 
 The workspace shows the current task, network, comparison and reverse chronological timeline. Select a role before assignment to inspect candidates or a named agent to open its profile. Animated handoffs respect reduced-motion settings. A persistent Stop task button appears during execution.
 
 Agents includes current public keys, network trust and recent credits. Reputation summarizes the latest 50 runs, plotting only normal scores, and provides a dialog for each saved timeline. On narrow screens the recent list is available through Reputation. Attack lab provides three one-click demonstrations using rules and fixed inputs. The workspace form still allows custom simulation settings.
+
+## Phase 4 controls
+Ranking priority defaults to automatic detection. Mixed or negative keywords prompt the operator to choose a criterion before running. Withheld credits appear above the timeline, with individual reasons in the log. Each skill has its own score and history. Profiles show the currently pinned key for file-backed deployments.

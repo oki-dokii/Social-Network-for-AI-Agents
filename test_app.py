@@ -122,3 +122,82 @@ def test_snapshot_history():
     assert attack["times"] == sorted(attack["times"])
     assert {"agent": "Mirage", "skill": "Analysis", "before": 98, "after": 73} in history[0]["credits"]
     assert not any(item["agent"] == "Mirage" for item in history[1]["credits"])
+
+
+def test_restart_preserves_keys_and_reward_limits(tmp_path):
+    import json
+    import subprocess
+    import sys
+
+    database = tmp_path / "test.db"
+    env = dict(os.environ, AGENT_DB=str(database), STEP_DELAY="0")
+    script = """
+import asyncio, json, app
+async def exercise():
+    r = await app.start(app.Brief(brief='ML',budget=80000))
+    await app.worker
+    print(json.dumps(await app.state()))
+asyncio.run(exercise())
+"""
+    def boot():
+        return subprocess.run([sys.executable, "-c", script], env=env,
+                              capture_output=True, text=True)
+
+    first = json.loads(boot().stdout)
+    second = json.loads(boot().stdout)
+    assert first["agents"] == second["agents"]
+    assert sum("Credit withheld" in e for e in second["run"]["events"]) == 3
+    directory = tmp_path / "test.db.agentkeys"
+    assert directory.stat().st_mode & 0o077 == 0
+    scout = directory / "Scout"
+    assert scout.stat().st_mode & 0o077 == 0
+    scout.write_bytes((directory / "Delta").read_bytes())
+    assert "Identity mismatch" in boot().stderr
+    scout.unlink()
+    assert boot().returncode != 0
+
+
+def test_owner_limits(monkeypatch):
+    owner = "Test owner"
+    now = [100000]
+    monkeypatch.setattr(app.time, "time", lambda: now[0])
+    with app.db:
+        assert not app.reward_limit(owner, "Analysis", "one")
+        assert "already" in app.reward_limit(owner, "Analysis", "one")
+        assert not app.reward_limit(owner, "Analysis", "two")
+        assert "24 hours" in app.reward_limit(owner, "Analysis", "three")
+        assert not app.reward_limit(owner, "Writing", "one")
+        now[0] += 86401
+        assert not app.reward_limit(owner, "Analysis", "three")
+        assert "already" in app.reward_limit(owner, "Analysis", "one")
+
+
+@pytest.mark.parametrize("brief", ["not ML", "cheap portable laptop", "I don't want GPU performance"])
+def test_priority_resolution(brief):
+    async def scenario():
+        with pytest.raises(app.HTTPException) as err:
+            await app.start(app.Brief(brief=brief,budget=80000))
+        assert err.value.status_code == 422
+        r = await app.start(app.Brief(brief=brief,budget=80000,priority="Travel"))
+        await app.worker
+        assert r["result"]["metric"] == "grams"
+    asyncio.run(scenario())
+
+
+def test_independent_skill_scores(monkeypatch):
+    monkeypatch.setitem(app.scores["Delta"], "Writing", 96)
+    monkeypatch.setitem(app.scores["Scribe"], "Writing", 65)
+    before = app.scores["Delta"]["Analysis"]
+    r = run(budget=95000, brief="Value")
+    assert r["team"]["Writing"] == "Delta"
+    assert r["scores"]["Delta"]["Writing"] == 100
+    assert r["scores"]["Delta"]["Analysis"] == before
+
+
+@pytest.mark.parametrize("wrong", [[], None, [{"name": "unknown"}], ["garbage"]])
+def test_malformed_analysis_recovery(monkeypatch, wrong):
+    monkeypatch.setattr(net.agents["Mirage"], "call", lambda *_: wrong)
+    r = run("bad")
+    assert r["state"] == "completed"
+    assert r["scores"]["Mirage"]["Analysis"] == 73
+    assert r["team"]["Analysis"] == "Analyst"

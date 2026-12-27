@@ -16,7 +16,7 @@ Brief length 1–300. Budget ₹1–10,000,000. Scenario is normal, impersonatio
 ## Data lifetime
 - runs(id TEXT PRIMARY KEY, snapshot TEXT) stores the whole JSON run after each decision. Row insertion order identifies the latest run. Existing IDs update in place.
 - trust(id INTEGER PRIMARY KEY, scores TEXT) keeps one normal ledger snapshot at ID 1. Every normal event writes both tables in one transaction. Simulation events only write runs.
-- Profiles and fictional inventory are code fixtures. Keys rotate on restart. Signatures are checked in memory and discarded. Historical logs support explanation, not cryptographic replay.
+- Profiles and fictional inventory are code fixtures. File-backed identities persist across restarts. Signatures are checked in memory and discarded. Historical logs support explanation, not cryptographic replay.
 - The active normal run shares its score map with the ledger. Attack runs deep-copy the seed map. The directory always shows network scores. See the run timeline for sandbox outcomes.
 
 ## Extension
@@ -27,3 +27,8 @@ Each run holds an ordered decisions array of agent, source, choice and seconds. 
 
 ## Phase 3 history
 GET /api/history returns the newest 50 snapshots projected to id, state, scenario, scores, credits and team. GET /api/tasks/{id} returns the full stored trace. For new events, times contains aligned Unix seconds, and credits records the agent, skill, before and after for each trust decision. Legacy runs lack timestamps and structured credits. Their saved scores remain usable. The UI labels older events by sequence number.
+
+## Phase 4
+POST /api/tasks accepts optional priority (Auto, ML, Travel, Value). Auto returns 422 before scheduling when keyword detection finds multiple categories or a recognized category with a negation. Explicit selection wins. Unknown wording remains dependent on the model or ML default.
+
+Profiles expose skills (score map) and tools (per-skill allowlist) alongside primary skill fields. Missing secondary scores in older histories are omitted from charts. The identities table stores public pins. Private keys are separate per-database files with mode 0600 in a 0700 directory on this host. The rewards table has a unique owner, skill and scope tuple. Scope is the applied priority and sorted names of all qualifying products. A reservation, event and normal score snapshot commit together in the single-worker process. A zero change can mean a withheld reward or a score already at 100. Consult the event text.

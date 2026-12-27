@@ -25,6 +25,9 @@
 <div>
 <form id="task"><h2 data-icon="plus">New task</h2>
 <label for="brief">Laptop use</label><textarea id="brief" maxlength="300" required>Training machine learning models</textarea>
+<label for="priority">Ranking priority</label>
+<select id="priority"><option value="Auto">Detect from brief</option><option value="ML">Most GPU memory</option><option value="Travel">Lowest weight</option><option value="Value">Lowest price</option></select>
+<small id="priorityHint">Choose a priority to override detection.</small>
 <label for="budget">Budget limit</label><div class="input"><b>₹</b><input id="budget" type="number" min="1" max="10000000" required value="80000"></div>
 <label for="scenario">Scenario</label><select id="scenario"><option value="normal">Normal run</option><option value="impersonation">Impersonation</option><option value="reviews">Fake reviews</option><option value="bad">Bad work</option></select>
 <label class="toggle"><input type="checkbox" id="model"> Use local Qwen</label>

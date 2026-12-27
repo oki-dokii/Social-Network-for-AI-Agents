@@ -12,13 +12,25 @@ CATALOG = [
     dict(name="Vector Pro", price=78900, gpu=8, ram=32, grams=2070),
     dict(name="Nova Max", price=95000, gpu=12, ram=32, grams=2350),
 ]
-def explicit_goal(brief):
+def goal_matches(brief):
     patterns = {
         "Travel": r"\b(lightweight|light|travel|portab\w*|commut\w*|carry\w*|backpack)\b",
         "Value": r"\b(cheap\w*|value|lowest (?:possible )?(?:price|cost)|affordable|save money)\b",
         "ML": r"\b(machine learning|ml|gpu|deep learning|neural networks?)\b",
     }
-    matches = [goal for goal, pattern in patterns.items() if re.search(pattern, brief)]
+    return [goal for goal, pattern in patterns.items() if re.search(pattern, brief.lower())]
+
+
+def ambiguous(brief):
+    matches = goal_matches(brief)
+    negative = re.search(r"\b(no|not|never|avoid|without|ignore|don['’]t|isn['’]t)\b", brief.lower())
+    return len(matches) > 1 or bool(matches and negative)
+
+
+def explicit_goal(brief):
+    matches = goal_matches(brief)
+    if ambiguous(brief):
+        return None
     return matches[0] if len(matches) == 1 else None
 
 
@@ -44,11 +56,18 @@ class Agent:
     initial: int
     key: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate, repr=False)
 
+    @property
+    def skills(self):
+        values = {self.skill: self.initial}
+        if self.name == "Delta":
+            values["Writing"] = 78
+        return values
+
     def sign(self, body):
         return self.key.sign(encode(body))
 
     def call(self, tool, data):
-        if TOOLS[self.skill] != tool:
+        if tool not in {TOOLS[s] for s in self.skills}:
             raise PermissionError(tool)
         if tool == "filter_catalog":
             return [dict(p) for p in CATALOG if p["price"] <= data]
@@ -102,13 +121,15 @@ def verify(actor, body, signature, expected, seen):
 def discover(skill, scores, allowed, excluded):
     # Exact match and availability contribute 50 and 10 points.
     choices = [(n, round(60 + 0.4 * scores[n][skill], 1))
-               for n, a in agents.items() if a.skill == skill and n in allowed
-               and n not in excluded and scores[n][skill] >= 30]
+               for n, a in agents.items() if skill in a.skills and n in allowed
+               and n not in excluded and scores[n].get(skill, 0) >= 30]
     return sorted(choices, key=lambda pair: (-pair[1], pair[0]))
 
 def valid(rows, budget, metric=None):
+    if not isinstance(rows, list) or any(not isinstance(p, dict) for p in rows):
+        return False
     expected = [p for p in CATALOG if p["price"] <= budget]
-    if len(rows) != len(expected) or any(p not in expected for p in rows):
+    if len(rows) != len(expected) or any(encode(p) not in [encode(item) for item in expected] for p in rows):
         return False
     if len({p["name"] for p in rows}) != len(expected):
         return False
@@ -116,6 +137,17 @@ def valid(rows, budget, metric=None):
         return True
     values = [p[metric] for p in rows]
     return all(x >= y if metric == "gpu" else x <= y for x, y in zip(values, values[1:]))
+
+def rejection_reason(rows):
+    if isinstance(rows, list):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            item = next((p for p in CATALOG if p["name"] == row.get("name")), None)
+            if item and type(row.get("price")) is int and item["price"] != row["price"]:
+                return f"{item['name']} quoted ₹{row['price']:,} vs catalog ₹{item['price']:,}"
+    return "invalid signature, inventory, specifications or ranking"
+
 
 def review_allowed(reviewer, target, completed):
     return (agents[reviewer].owner != agents[target].owner

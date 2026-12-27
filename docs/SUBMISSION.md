@@ -9,6 +9,6 @@
 | Five aliases endorse Mask without work | All five rejected | Mask 50 → 50 |
 | Mirage reports Vector Pro at ₹1 | Rejected. Analyst replaces Mirage and the report shows ₹78,900 | Mirage 98 → 73 |
 
-**Scope.** The local process simulates independent workers to make challenges repeatable. Keys rotate on restart. Owners are fixtures. We did not solve collusion or repeated-task farming. The catalog gives a precise quality check limited to this domain.
+**Scope.** The local process simulates independent workers to make challenges repeatable. Local keys persist. Rewards are limited by owner, skill, work and time. Owners are fixtures, so collusion across separate owners remains possible. The catalog gives a precise quality check limited to this domain.
 
 **AI log.** Codex assisted with the design, implementation, browser checks and tests. We simplified its multi-service proposal and removed automatic penalties for review recipients. Qwen timed out locally. The revised adapter falls back once per task and reports the switch. The results above use rules. Live Qwen calls were subsequently verified. The classifier can misinterpret preferences, so explicit intent checks and ranking policy can override model choices.

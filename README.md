@@ -30,3 +30,11 @@ For low-memory machines the adapter requests four CPU threads, a 1,024-token con
 - **Agents** · Inspect tool permissions, owner, public identity and recent score changes.
 - **Reputation** · Compare normal scores and reopen saved timelines from the latest 50 runs.
 - **Attack lab** · Run any of the three isolated demonstrations in one click. The amber summary shows the intervention.
+
+### Phase 4 · trust controls
+- Try “cheap portable laptop” with automatic detection. Select the ranking priority to resolve the conflict. This also overrides Qwen.
+- Repeat the same task. The result remains available, but each owner earns credit once per skill for the same priority and affordable inventory. At most two distinct rewards per skill and owner are allowed in a rolling 24 hours.
+- Inspect Delta in Agents and Reputation. Analysis and Writing have separate scores. Each worker can fill only one role in a run.
+- File-backed runs now keep private demo keys in a sibling directory named after the database with the suffix .agentkeys. Keep both private and outside the static directory. Back them up together. A missing or mismatched pinned key prevents startup. Restore the matching backup or use a fresh AGENT_DB for an independent demo. In-memory tests generate ephemeral keys.
+
+Existing databases retain runs and scores. The first upgraded launch enrolls new persistent identities because earlier keys lived only in memory. New reward accounting starts at upgrade. Earlier work is not retroactively counted.

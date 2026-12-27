@@ -21,3 +21,6 @@ For a live code change edit the seed trust of Delta above Analyst in network.py,
 
 ## Optional browser regression
 With Google Chrome installed, run `uv pip install playwright` and `.venv/bin/python check_ui.py`. The test starts a separate in-memory server on port 8157, opens Chrome headlessly, tests a normal task, profile and history dialogs, the four narrow layouts, all attack actions and cancellation across reload. It writes desktop and mobile screenshots to /tmp. No model is needed.
+
+## Phase 4 regression
+The restart test uses a disposable database in a separate process. It checks stable public keys, ignored repeated rewards, restrictive file modes, key replacement and loss. Other tests exercise the rolling limit, independent secondary skills, malformed responses and explicit preference resolution. The browser script also tests the conflict prompt, repeat feedback and Delta's profile. Never replace or remove live demo keys for these tests.

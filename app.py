@@ -12,15 +12,25 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 import network as net
+from identity import load_keys
 
 app = FastAPI()
-db = sqlite3.connect(os.getenv("AGENT_DB", "agent.db"), check_same_thread=False)
+database = os.getenv("AGENT_DB", "agent.db")
+db = sqlite3.connect(database, check_same_thread=False)
+load_keys(db, database, net.agents)
+net.keys.update({n: a.key.public_key() for n, a in net.agents.items()})
+db.execute("""CREATE TABLE IF NOT EXISTS rewards (
+    owner TEXT, skill TEXT, scope TEXT, awarded REAL,
+    PRIMARY KEY(owner, skill, scope))""")
 db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, snapshot TEXT)")
 db.execute("CREATE TABLE IF NOT EXISTS trust (id INTEGER PRIMARY KEY, scores TEXT)")
-base = {n: {a.skill: a.initial} for n, a in net.agents.items()}
+base = {n: a.skills for n, a in net.agents.items()}
 normal = {n for n,a in net.agents.items() if a.owner != "Shadow"}
 saved = db.execute("SELECT scores FROM trust WHERE id=1").fetchone()
 scores = json.loads(saved[0]) if saved else copy.deepcopy(base)
+for agent, skills in base.items():
+    for skill, initial in skills.items():
+        scores.setdefault(agent, {}).setdefault(skill, initial)
 latest = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
 current = json.loads(latest[0]) if latest else None
 worker = None
@@ -31,6 +41,7 @@ class Brief(BaseModel):
     budget: int = Field(gt=0, le=10000000)
     scenario: Literal["normal","impersonation","reviews","bad"] = "normal"
     model: bool = False
+    priority: Literal["Auto", "Travel", "Value", "ML"] = "Auto"
 
 def record(r, message):
     r["events"].append(message)
@@ -45,8 +56,25 @@ if current and current["state"] == "running":
     current["state"] = "failed"
     record(current, "Interrupted by server restart.")
 
-def credit(r, name, delta, reason):
-    skill = net.agents[name].skill
+def reward_limit(owner, skill, scope):
+    now = time.time()
+    if db.execute("SELECT 1 FROM rewards WHERE owner=? AND skill=? AND scope=?",
+                  (owner, skill, scope)).fetchone():
+        return "equivalent work already credited"
+    count = db.execute("SELECT COUNT(*) FROM rewards WHERE owner=? AND skill=? AND awarded>?",
+                       (owner, skill, now - 86400)).fetchone()[0]
+    if count >= 2:
+        return "owner reached two rewards for this skill in 24 hours"
+    db.execute("INSERT INTO rewards VALUES (?,?,?,?)", (owner, skill, scope, now))
+
+
+def credit(r, name, skill, delta, reason):
+    if delta > 0 and r["scenario"] == "normal":
+        # record() commits the reservation and the score in the same transaction.
+        limit = reward_limit(net.agents[name].owner, skill, r["scope"])
+        if limit:
+            reason += f" · Credit withheld ({limit})"
+            delta = 0
     trust = r["scores"][name]
     old = trust[skill]
     trust[skill] = max(0, min(100, old + delta))
@@ -88,7 +116,7 @@ async def execute(r):
         if scenario == "impersonation":
             if accept("Mask", "compare", [], "Analyst"):
                 raise ValueError("Impersonation succeeded")
-            credit(r, "Mask", -40, "Mask claimed Analyst · invalid signature rejected · Analyst 85 → 85")
+            credit(r, "Mask", "Analysis", -40, "Mask claimed Analyst · invalid signature rejected · Analyst 85 → 85")
         elif scenario == "reviews":
             blocked = 0
             for i in range(1, 6):
@@ -101,7 +129,7 @@ async def execute(r):
 
         for skill, tool in net.TOOLS.items():
             while True:
-                choices = net.discover(skill, r["scores"], allowed, excluded)
+                choices = net.discover(skill, r["scores"], allowed, excluded | set(r["team"].values()))
                 if not choices:
                     raise ValueError(f"No eligible {skill} agent")
                 name = choices[0][0]
@@ -112,7 +140,9 @@ async def execute(r):
                 await asyncio.sleep(delay)
                 if skill == "Research":
                     brief = r["brief"].lower()
-                    explicit = net.explicit_goal(brief)
+                    explicit = net.explicit_goal(brief) if r["priority"] == "Auto" else r["priority"]
+                    if r["priority"] != "Auto":
+                        record(r, f"Operator selected {explicit}")
                     default = explicit or "ML"
                     priority = await decide(
                         'Classify laptop use as Travel, ML or Value.\n'
@@ -122,12 +152,13 @@ async def execute(r):
                         f'Request: {brief}',
                         ["Travel", "Value", "ML"], default)
                     if explicit and priority != explicit:
-                        record(r, f"Overrode {priority} · brief explicitly indicates {explicit}")
+                        record(r, f"Overrode {priority} · applied priority is {explicit}")
                         priority = explicit
                     rows = actor.call(tool, r["budget"])
                     if not rows:
                         raise ValueError("No laptops within budget. Try ₹54,900 or more.")
                     ok = accept(name, tool, [priority, rows]) and net.valid(rows, r["budget"])
+                    r["scope"] = json.dumps([priority, sorted(p["name"] for p in rows)])
                     detail = f"{priority} · {len(rows)} affordable models"
                 elif skill == "Analysis":
                     metric = net.POLICY[priority]
@@ -142,9 +173,8 @@ async def execute(r):
                     detail = net.LABEL[metric]
                     if not ok:
                         excluded.add(name)
-                        bad = comparison[0]
-                        actual = next((p["price"] for p in net.CATALOG if p["name"] == bad["name"]), 0)
-                        credit(r, name, -25, f"Rejected comparison · {bad['name']} quoted ₹{bad['price']} vs catalog ₹{actual:,} · rediscovering")
+                        credit(r, name, skill, -25,
+                               f"Rejected comparison · {net.rejection_reason(comparison)} · rediscovering")
                         await asyncio.sleep(delay)
                         continue
                 else:
@@ -159,7 +189,7 @@ async def execute(r):
                     detail = "report ready"
                 if not ok:
                     raise ValueError("Verification failed")
-                credit(r, name, 5, f"Verified · {detail}")
+                credit(r, name, skill, 5, f"Verified · {detail}")
                 break
         r.update(state="completed", result=dict(report=report, rows=comparison, priority=priority, metric=metric, secondary=secondary))
         record(r, "Recommendation delivered")
@@ -180,6 +210,7 @@ async def history():
 @app.get("/api/state")
 async def state():
     return {"run":current, "agents":[dict(name=n, owner=a.owner, skill=a.skill,
+            skills=scores[n], tools={s: net.TOOLS[s] for s in a.skills},
             tool=net.TOOLS[a.skill], key=net.keys[n].public_bytes_raw().hex(),
             score=scores[n][a.skill], initial=a.initial, simulation=n not in normal) for n,a in net.agents.items()]}
 
@@ -188,6 +219,10 @@ async def start(data: Brief):
     global current, worker
     if current and current["state"] == "running":
         raise HTTPException(409, "Task already running")
+    if not data.brief.strip():
+        raise HTTPException(422, "Enter a laptop use.")
+    if data.priority == "Auto" and net.ambiguous(data.brief):
+        raise HTTPException(422, "Choose one ranking priority for this mixed or negative brief.")
     current = dict(**data.model_dump(), id=uuid.uuid4().hex, state="running", events=[], team={}, decisions=[],
                    scores=scores if data.scenario=="normal" else copy.deepcopy(base))
     record(current, "Task opened · " + data.scenario)

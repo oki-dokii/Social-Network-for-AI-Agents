@@ -82,23 +82,27 @@ function network(r){
   }else div.textContent=({failed:r?.events.at(-1),cancelled:'Stopped by operator. Earlier decisions are preserved.',running:waiting?r.events.at(-1)+'…':'Selecting and verifying collaborators…'})[r?.state]||'Select a role to inspect candidates. Agents are assigned when you run a task.'
   const calls=r?.decisions?.filter(d=>d.source==='Qwen').length
   $('mode').textContent=r?.fallback?'Rules fallback':waiting?'Qwen working':calls?'Qwen · '+calls:r?.model?'Qwen requested':'Rules'
-  $('evidence').textContent=r?.events.find(e=>/reject/i.test(e))||''
+  const blocked=r?.events.filter(e=>e.includes('Credit withheld'))||[]
+  $('evidence').textContent=r?.events.find(e=>/reject/i.test(e))||
+    (blocked.length?`${blocked.length} reward(s) withheld. See the timeline for the reason.`:'')
   timeline($('events'),r)
 }
 function profile(a){
   return `<button class="profile" data-agent="${a.name}"><div class="between">${avatar(a.skill,a.simulation)}<span class="tag">${a.simulation?'Sandbox':a.skill}</span></div>
-    <h3>${a.name}</h3><small>${a.skill} · ${a.owner}</small><div class="between">Trust <b>${a.score} / 100</b></div><meter aria-label="Trust" value="${a.score}" max="100"></meter></button>`
+    <h3>${a.name}</h3><small>Owner · ${a.owner}</small>
+    ${Object.entries(a.skills).map(([role,score])=>`<div class="between">${role}<b>${score} / 100</b></div><meter aria-label="${role} trust" value="${score}" max="100"></meter>`).join('')}</button>`
 }
 function historyViews(){
   $('recent').innerHTML=runs.slice(0,4).map(r=>`<button class="list" data-run="${r.id}">${scenarios[r.scenario]} <small>${r.state} ↗</small></button>`).join('')||'<p>No runs yet.</p>'
   const normal=runs.filter(r=>r.scenario==='normal').reverse()
-  const team=agents.filter(a=>!a.simulation)
+  const team=agents.filter(a=>!a.simulation).flatMap(a=>
+    Object.entries(a.skills).map(([skill,score])=>({...a,skill,score})))
   const avg=Math.round(team.reduce((s,a)=>s+a.score,0)/team.length)
-  const stats=[[avg+'/100','Mean agent trust'],[normal.filter(r=>r.state==='completed').length,'Completed normal runs'],[runs.length-normal.length,'Simulation runs']]
+  const stats=[[avg+'/100','Mean skill trust'],[normal.filter(r=>r.state==='completed').length,'Completed normal runs'],[runs.length-normal.length,'Simulation runs']]
   $('analytics').innerHTML='<div class="cards">'+stats.map(([n,t])=>`<article><b class="big">${n}</b>${t}</article>`).join('')+'</div>'+
     '<article><h2>Trust by agent</h2><p>Normal runs in order · Scores range from 0 to 100</p>'+
     team.map(a=>{
-      const values=normal.map(r=>r.scores[a.name][a.skill])
+      const values=normal.map(r=>r.scores[a.name][a.skill]).filter(Number.isFinite)
       const points=values.map((v,i)=>[i*150/Math.max(1,values.length-1),36-v*.32])
       const chart=values.length?`<svg class="spark" viewBox="0 0 150 40" role="img" aria-label="Trust scores ${values.join(', ')}"><polyline points="${points.join(' ')}" stroke="#198362" stroke-width="2" fill="none"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.5" fill="#198362"/>`).join('')}</svg>`:'<small>No runs yet</small>'
       return `<button data-agent="${a.name}" class="list"><div>${a.name}<br><small>${a.skill}</small></div>${chart}<b>${a.score} / 100 ↗</b></button>`
@@ -108,16 +112,18 @@ function showProfile(a){
   const credits=runs.filter(r=>r.scenario==='normal').flatMap(r=>(r.credits||[]).filter(c=>c.agent===a.name))
   const simulation=current&&current.scenario!=='normal'
   $('body').innerHTML=`${avatar(a.skill,a.simulation)}<h2>${a.name}</h2><p>${a.skill} · Owned by ${a.owner}</p>
-    <div class="between list">Allowed tool <b>${a.tool}</b></div>
-    <div class="between list">Network trust <b>${a.score}/100</b></div>
-    ${simulation?`<div class="between list">Current simulation <b>${current.scores[a.name][a.skill]}/100</b></div>`:''}
-    <p>Ed25519 public key · rotates on restart</p><code>${a.key}</code>
+    ${Object.entries(a.skills).map(([role,score])=>`<div class="between list"><div>${role}<br><small>${a.tools[role]}</small></div><b>${score}/100</b></div>
+    ${simulation && current.scores[a.name]?.[role]!=null?`<div class="between list">Simulation · ${role}<b>${current.scores[a.name][role]}/100</b></div>`:''}`).join('')}
+    <p>Ed25519 public key · saved locally</p><code>${a.key}</code>
     <h3>Recent normal credits</h3>${credits.map(c=>`<div class="between list">${c.skill}<b>${c.before} → ${c.after}</b></div>`).join('')||'<p>No recorded credits in this window.</p>'}`
   $('detail').showModal()
 }
 async function read(url,opts){
   const res=await fetch(url,opts)
-  if(!res.ok)throw new Error('Request failed')
+  if(!res.ok){
+    const detail=(await res.json()).detail
+    throw new Error(typeof detail==='string'?detail:'Check your inputs.')
+  }
   return res.json()
 }
 document.addEventListener('click',async e=>{
@@ -126,7 +132,7 @@ document.addEventListener('click',async e=>{
   const {agent,role,run,attack}=button.dataset
   if(agent)showProfile(agents.find(a=>a.name===agent))
   else if(role){
-    $('body').innerHTML='<h2>'+role+' candidates</h2>'+agents.filter(a=>a.skill===role&&!a.simulation).map(profile).join('')
+    $('body').innerHTML='<h2>'+role+' candidates</h2>'+agents.filter(a=>role in a.skills&&!a.simulation).map(profile).join('')
     $('detail').showModal()
   }else if(run){
     try{
@@ -159,6 +165,7 @@ async function refresh(){
     if(seq!==sequence)return
     if(r&&current?.id!==r.id){
       for(const k of ['brief','budget','scenario'])$(k).value=r[k]
+      $('priority').value=r.priority||'Auto'
       $('model').checked=r.model
       hint()
     }
@@ -184,12 +191,15 @@ async function post(url,body){
     await read(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     $('error').textContent=''
     await refresh()
-  }catch{$('error').textContent='Could not update the task. Check your inputs and the local server.'}
+  }catch(err){
+    $('error').textContent=err.message
+    if(err.message.includes('priority'))$('priority').focus()
+  }
   finally{pending=false}
 }
 $('task').onsubmit=e=>{
   e.preventDefault()
-  post('/api/tasks',{brief:$('brief').value,budget:+$('budget').value,scenario:$('scenario').value,model:$('model').checked})
+  post('/api/tasks',{brief:$('brief').value,priority:$('priority').value,budget:+$('budget').value,scenario:$('scenario').value,model:$('model').checked})
 }
 $('stop').onclick=()=>post('/api/tasks/'+current.id+'/cancel')
 onhashchange=navigate
