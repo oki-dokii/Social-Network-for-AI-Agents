@@ -19,3 +19,6 @@ Codex built the dashboard and a headless Chrome regression test. Mobile inspecti
 
 ## Phase 4
 Codex implemented identity persistence, reward accounting and the priority selector. Review found that the old rejection branch indexed the first row even when a worker might return no rows. It now handles malformed results and rediscovery without assuming a particular output shape. Regression cases include empty data, null, unknown records and non-record entries. Qwen accuracy was not retrained or remeasured in this phase.
+
+## Phase 5
+Codex prepared the judge walkthrough, one-page summary and test setup. Chrome recorded a real local rules-mode session with explanatory captions and focus outlines. The recording uses fictional fixtures and an in-memory ledger. A separate copy tested the live seed change. No model inference is depicted in the recording.

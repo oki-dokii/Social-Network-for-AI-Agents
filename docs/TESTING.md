@@ -24,3 +24,6 @@ With Google Chrome installed, run `uv pip install playwright` and `.venv/bin/pyt
 
 ## Phase 4 regression
 The restart test uses a disposable database in a separate process. It checks stable public keys, ignored repeated rewards, restrictive file modes, key replacement and loss. Other tests exercise the rolling limit, independent secondary skills, malformed responses and explicit preference resolution. The browser script also tests the conflict prompt, repeat feedback and Delta's profile. Never replace or remove live demo keys for these tests.
+
+## Release verification
+A clean Git export on macOS with Python 3.12.13 passed all 27 pytest cases using requirements.txt. With Playwright 1.66.1 and Chrome installed separately, check_ui.py passed at 1440 and 390 px. A disposable copy with Delta seeded at 95 selected Delta ahead of Analyst, 98 to 94. The submitted code retains the original seed of 80.

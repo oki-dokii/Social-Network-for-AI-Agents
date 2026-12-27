@@ -1,6 +1,8 @@
 # AgentTrust
 A local collaboration network for Dumroo problem 2. Give Scout a laptop brief and budget, watch specialists compete on skill trust and see the verifier replace an agent that invents a price. All inventory and identities are fictional.
 
+[Watch the captioned demo](submission/AgentTrust-demo.mp4) · [Read the one-page summary](submission/AgentTrust.pdf) · [Judge walkthrough](docs/JUDGES.md)
+
 ## Run locally
 From this directory with Python 3.12 and uv installed:
 
@@ -13,25 +15,52 @@ uv pip install -r requirements.txt
 
 Alternatively create a Python 3.12 virtual environment with venv and use its pip. Open [the workspace](http://127.0.0.1:8156) or [API explorer](http://127.0.0.1:8156/docs). Use one worker. No API keys required. The demo is unauthenticated and intended for loopback only.
 
-Run the default brief, then choose each attack in Scenario and press Run task. Impersonation tests Mask's false identity, Fake reviews sends five alias ratings and Bad work triggers automatic recovery. The highlighted decision shows the intervention. Scroll through the numbered log for context. See [test guide](docs/TESTING.md).
+Run the default brief, then choose each attack in Scenario and press Run task. Impersonation tests Mask's false identity, Fake reviews sends five alias ratings and Bad work triggers automatic recovery. The highlighted decision shows the intervention. Scroll through the decision timeline for context. See [test guide](docs/TESTING.md).
 
 Rules mode is deterministic. For optional model decisions use an existing local Ollama service with qwen3:4b installed, then check Use local Qwen. MODEL_PORT defaults to 11434. On a timeout or invalid choice the remaining steps use rules. Check the log for actual model responses. Set AGENT_DB to a new SQLite path for a fresh network. STEP_DELAY adjusts pacing in seconds.
 
-## Project memory
-Start with [plan](plan.md) and [execution flow](flow.md). Read the [PRD](docs/PRD.md), [TRD](docs/TRD.md), [UX spec](docs/UI-UX.md), [backend design](docs/BACKEND.md), [threat model](docs/THREAT-MODEL.md), [AI log](docs/AI-LOG.md) and [submission draft](docs/SUBMISSION.md).
+## Reproduce the challenges
+Open **Attack lab** and run one simulation at a time. Each button resets the simulated scores and starts the same ₹80,000 rules-mode brief. No model, network account or payment is required.
 
-### Phase 2 · live model check
+| Button | What to look for |
+|---|---|
+| Run impersonation | Mask falls from 50 to 10. Analyst loses nothing. |
+| Run fake reviews | Five endorsements are rejected. Mask stays at 50. |
+| Run bad work | Mirage falls from 98 to 73. Analyst replaces it and verifies Vector Pro at ₹78,900. |
+
+## Architecture
+```mermaid
+flowchart LR
+    Operator -->|Brief or stop| API[FastAPI scheduler]
+    API --> Registry[Skill and trust ranking]
+    Registry --> Scout
+    Scout -->|Shortlist| Analyst
+    Analyst --> Check{Valid comparison?}
+    Check -->|No| Retry[Penalize and exclude]
+    Retry -->|Rediscover| Analyst
+    Check -->|Yes| Scribe
+    Scribe -->|Report| API
+    API --> SQLite[SQLite scores and events]
+    API -. Optional choices .-> Qwen[Local Qwen]
+```
+
+The scheduler selects each role and verifies signed outputs. The diagram follows the default winners. See [the sequence diagram](flow.md) for the handoffs.
+
+## Design documents
+Start with [plan](plan.md) and [execution flow](flow.md). Read the [PRD](docs/PRD.md), [TRD](docs/TRD.md), [UX spec](docs/UI-UX.md), [backend design](docs/BACKEND.md), [threat model](docs/THREAT-MODEL.md), [AI log](docs/AI-LOG.md) and [submission text](docs/SUBMISSION.md).
+
+## Optional live model check
 Run `.venv/bin/python check_model.py` while Ollama is serving qwen3:4b. The check uses an isolated, in-memory database with no artificial pacing. It requires three model responses per task and checks the final priorities for ML, travel and price. Inspect the printed decisions for policy overrides. A returned choice is a proposal. An explicit single intent signal or a required ranking field can override it.
 
 For low-memory machines the adapter requests four CPU threads, a 1,024-token context and short enum replies. Each request has a 60-second deadline. Stop remains available. Use the decision log to see the actual source and duration of each choice. Scribe now picks a second comparison dimension and the server calculates the differences and remaining budget.
 
-### Phase 3 · dashboard
+## Dashboard
 - **Workspace** · Click a network role to explore candidates or an assigned agent to inspect trust. Expand the laptop comparison after completion.
 - **Agents** · Inspect tool permissions, owner, public identity and recent score changes.
 - **Reputation** · Compare normal scores and reopen saved timelines from the latest 50 runs.
 - **Attack lab** · Run any of the three isolated demonstrations in one click. The amber summary shows the intervention.
 
-### Phase 4 · trust controls
+## Trust controls
 - Try “cheap portable laptop” with automatic detection. Select the ranking priority to resolve the conflict. This also overrides Qwen.
 - Repeat the same task. The result remains available, but each owner earns credit once per skill for the same priority and affordable inventory. At most two distinct rewards per skill and owner are allowed in a rolling 24 hours.
 - Inspect Delta in Agents and Reputation. Analysis and Writing have separate scores. Each worker can fill only one role in a run.

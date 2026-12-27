@@ -22,7 +22,5 @@ Four responsive views, interactive role and agent cards, animated handoffs, time
 ## Phase 4 delivery
 File-backed identities persist from first enrollment. Existing runs remain, new reward limits start now. Repeat rewards are blocked by owner, skill, goal and shortlist, plus a two-per-day rolling limit. Delta supports Analysis and Writing. Invalid comparisons trigger safe rejection and a new candidate. Mixed and negated signals request a ranking priority. Verified 27 pytest cases plus isolated desktop and mobile Chrome checks.
 
-## Next session · Phase 5
-1. Run a clean install, tests and demonstration from a separate local database. Include the rules path and document Qwen limitations.
-2. Prepare the short walkthrough, one-page submission and accurate AI log. Review the README for judges.
-3. Practice a live policy change and inspect repository contents for accidental local files. Contest submission requires separate authorization.
+## Phase 5 delivery
+Clean source export with Python 3.12.13 passed 27 tests and the optional Chrome suite. Recorded a captioned rules-mode walkthrough, rendered a single A4 page and rehearsed the Delta score change in a disposable copy. See submission/ and docs/JUDGES.md. Finalist demo should use a fresh ledger. Evidence for live Qwen is in docs/AI-LOG.md. No contest entry was submitted.
