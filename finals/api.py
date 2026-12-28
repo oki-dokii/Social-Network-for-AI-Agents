@@ -11,9 +11,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .attestation import probe
+from .attestation import probe, review_probe
 from .orchestrator import Orchestrator
-from .protocol import BRIEF, ROOT, SERVICES, SOURCES, Rejected
+from .protocol import BRIEF, ROOT, SOURCES, STARTERS, Rejected
 from .registry import Registry
 from .trust import Ledger
 
@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(trust_env=False) as client:
         reg = Registry(Ledger(ROOT / "ledger.json"), client)
         app.state.net = Orchestrator(reg)
-        jobs = [asyncio.create_task(enroll(reg, n)) for n in SERVICES if n != "Nova"]
+        jobs = [asyncio.create_task(enroll(reg, n)) for n in STARTERS]
         yield
         if app.state.net.job:
             jobs.append(app.state.net.job)
@@ -148,19 +148,26 @@ async def lab(
 ) -> dict:
     net = app.state.net
     if case == "bad":
-        run = net.start(BRIEF, SOURCES, False, True)
+        if net.job and not net.job.done():
+            raise Rejected("A task is already in progress")
+        card = await net.reg.register("Mirage")
+        if card["probation"]:
+            await net.reg.qualify("Mirage")
+        if not card["enabled"] or net.book.score("Mirage", "Research") < 10:
+            raise Rejected("Mirage is suspended or lacks a stake")
+        run = net.start("Compare GPU memory and supplier prices in the catalog.", SOURCES, False)
         return {"id": run["id"]}
     if case == "reviews":
-        if net.run.get("state") != "completed":
-            raise Rejected("Complete a task first")
-        try:
-            await net.endorse("Ray", next(iter(net.run["proofs"])))
-        except Rejected as exc:
-            result = dict(blocked=True, reason=str(exc))
-        else:
-            result = dict(blocked=False, reason="Unexpected acceptance")
+        result = await review_probe(net)
     else:
+        if net.job and not net.job.done():
+            raise Rejected("Wait for the active task before measuring trust")
+        signer = "Delta" if case == "impersonate" else "Scout"
+        before = net.book.cards[signer]["scores"]["Research"]
         result = await probe(net.reg, case)
+        after = net.book.cards[signer]["scores"]["Research"]
+        result.update(signer=signer, before=before, after=after, trust_delta=after - before)
+        result["reason"] += f" · {signer} research {before:g} → {after:g}"
     net.book.log(
         f"{case.title()} · "
         + ("blocked" if result["blocked"] else "MISSED")

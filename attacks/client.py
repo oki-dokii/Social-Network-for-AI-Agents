@@ -20,7 +20,12 @@ def exercise(case: str) -> None:
                     raise SystemExit("Another task replaced the probe")
                 if run["state"] != "running":
                     result = dict(
-                        blocked=any("Source text mismatch" in s for s in run["history"]),
+                        blocked=any(
+                            x["agent"] == "Mirage"
+                            and x["reason"] == "Source text mismatch"
+                            and x["before"] - x["after"] == 10
+                            for x in run["rejections"]
+                        ),
                         recovered=run["state"] == "completed",
                         events=run["history"],
                     )

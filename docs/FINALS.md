@@ -6,8 +6,8 @@
 
 | Skill | Providers |
 |---|---|
-| Plan, Write | Iris, Quill |
-| Research | Scout, Delta, Nova after qualification |
+| Plan, Write | Iris, Quill (Alias1–5 can qualify for Write) |
+| Research | Scout, Delta, Nova and Mirage after qualification |
 | Analyze | Scout, Delta |
 | Verify | Ray, Lens |
 
@@ -17,7 +17,7 @@ Six services register and qualify at startup. POST /register/Nova?sponsor=Scout 
 
 ## Work and settlement
 
-[API](../finals/api.py) accepts one task at a time. POST /run takes brief, sources and model. The default plan uses Research, optional Analyze, then Write. A source record is a supplied line of text. Qwen selects one-based IDs and generates findings and prose. The worker looks up verbatim quotes. Rules mode uses fixed catalog logic or echoes custom records. There is no web retrieval, external action or unrestricted tool use.
+[API](../finals/api.py) accepts one task at a time. POST /run takes brief, sources and model. The default plan uses Research, optional Analyze, then Write. A source record is a supplied line of text. Qwen selects one-based IDs and generates findings and prose. The worker looks up verbatim quotes. Rules mode uses fixed catalog logic or returns matching records. Both modes require up to two distinct topic words from the brief in a source record. The verifier repeats this check on the cited records and looks for a supporting detail in the answer. Topic-free summary prompts can use all supplied records. These heuristics are English-oriented and can reject valid paraphrases or accept spurious overlap. There is no web retrieval, external action or unrestricted tool use.
 
 [Discovery](../finals/discovery.py) ranks eligible signed bids. Match is 70% of configured skill proficiency plus 10 points per matching expertise token up to 30. Trust is skill-specific. Speed uses measured bid latency and the last stage duration, with a two-second prior. Load is a worker-reported count. The score is 0.45 × match + 0.35 × trust + 12 / (1 + seconds / 10 + bid latency) + 8 / (1 + load). The orchestrator prefers a new contributor within the ranked list. Load can be misreported and slow model calls affect speed.
 
@@ -30,3 +30,10 @@ Reviews are operator-requested signed endorsements. The reviewer and recipient m
 ## Scope
 
 The coordinator, OS, first enrollment and model server remain trusted. The host can access Docker volumes. Operators can control tests and request endorsements. The probe scripts trigger controlled faults inside a local demonstration. No external security certification, decentralized identity, score guarantee or proof of resistance to arbitrary malicious services is implied.
+
+
+## Adversarial services
+
+Native and Compose launches provide 13 workers. The five Ink aliases have separate endpoints and private keys. The lab registers them through the normal challenge flow. They sign endorsements without verified shared work. The coordinator keeps the rejected packets with the completed run. The ownership check remains separate from the participation check. An unverified signature alone cannot identify the party to penalize, so the identity probes compare stored trust before and after without debiting the named agent.
+
+Mirage runs finals.mirage and independently returns an invented supplier price on every assignment. The coordinator submits an ordinary catalog brief. It sends no instruction to corrupt data and does not choose the winner. The ranking algorithm has no Mirage exception. Its trust can fall until it no longer wins. The rejected work packet, skill and settlement are recorded under run.rejections. The last run is replaced on the next task, while account balances persist.

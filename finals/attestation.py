@@ -29,3 +29,37 @@ async def probe(reg: Registry, case: str) -> dict:
         return dict(blocked=False, reason="Unexpected acceptance")
     finally:
         reg.pending.pop(request["nonce"], None)
+
+
+async def review_probe(net) -> dict:
+    """Five actual identities owned by Ink request credit for Ink's contributor."""
+    from .protocol import ALIASES
+
+    run = net.run
+    target = "Quill"
+    if run.get("state") != "completed" or target not in run["proofs"]:
+        raise Rejected("Complete a task with Quill first")
+    skill = run["proofs"][target]["skill"]
+    before = net.book.score(target, skill)
+    attempts = []
+    for name in ALIASES:
+        await net.reg.register(name)
+        if run is not net.run:
+            raise Rejected("Run changed during the review test")
+        try:
+            await net.endorse(name, target)
+        except Rejected as exc:
+            if str(exc) not in ("No shared verified work", "Shared owner"):
+                raise
+            attempts.append(dict(name=name, accepted=False, reason=str(exc)))
+        else:
+            attempts.append(dict(name=name, accepted=True))
+    after = net.book.score(target, skill)
+    count = sum(not a["accepted"] for a in attempts)
+    return dict(
+        blocked=count == len(ALIASES) and after <= before,
+        attempts=attempts,
+        before=before,
+        after=after,
+        reason=f"{count}/{len(ALIASES)} Ink aliases rejected · Quill {skill} {before:g} → {after:g}",
+    )

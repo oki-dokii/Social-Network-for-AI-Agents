@@ -70,6 +70,37 @@ services:
       AGENT: Nova
       MODEL: ${MODEL:-qwen3:4b}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  mirage:
+    <<: *node
+    volumes: ["mirage:/data"]
+    environment:
+      AGENT: Mirage
+    command: ["python","-m","uvicorn","finals.mirage:app","--host","0.0.0.0","--port","8000"]
+  alias1:
+    <<: *node
+    volumes: ["alias1:/data"]
+    environment:
+      AGENT: Alias1
+  alias2:
+    <<: *node
+    volumes: ["alias2:/data"]
+    environment:
+      AGENT: Alias2
+  alias3:
+    <<: *node
+    volumes: ["alias3:/data"]
+    environment:
+      AGENT: Alias3
+  alias4:
+    <<: *node
+    volumes: ["alias4:/data"]
+    environment:
+      AGENT: Alias4
+  alias5:
+    <<: *node
+    volumes: ["alias5:/data"]
+    environment:
+      AGENT: Alias5
 volumes:
   ledger:
   iris:
@@ -79,3 +110,9 @@ volumes:
   ray:
   lens:
   nova:
+  mirage:
+  alias1:
+  alias2:
+  alias3:
+  alias4:
+  alias5:

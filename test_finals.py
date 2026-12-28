@@ -9,7 +9,15 @@ from contextlib import contextmanager
 import httpx
 import pytest
 
-from finals.protocol import BRIEF, SERVICES, SOURCES, Rejected
+from finals.protocol import (
+    BRIEF,
+    SERVICES,
+    SOURCES,
+    Rejected,
+    check_signature,
+    worker_module,
+    worker_port,
+)
 from finals.trust import DAY, Ledger
 from finals.verify import check, check_trial
 
@@ -64,7 +72,7 @@ def cluster(path):
     procs = {}
     try:
         for i, name in enumerate(["api", *SERVICES]):
-            module = "finals.api" if i == 0 else "finals.worker"
+            module = "finals.api" if i == 0 else worker_module(name)
             procs[name] = subprocess.Popen(
                 [
                     sys.executable,
@@ -72,7 +80,7 @@ def cluster(path):
                     "uvicorn",
                     module + ":app",
                     "--port",
-                    str(base + i),
+                    str(base if not i else worker_port(base, name)),
                     "--log-level",
                     "error",
                 ],
@@ -115,7 +123,8 @@ def test_identity_attacks(live, case):
     c, _ = live
     verdict = c.post("/lab/" + case).json()
     assert verdict["blocked"]
-    assert verdict["reason"] == (
+    assert verdict["trust_delta"] == 0
+    assert verdict["reason"].split(" · ")[0] == (
         "Expired or replayed challenge" if case == "replay" else "Signature mismatch"
     )
 
@@ -136,6 +145,29 @@ def done(c):
     return state["run"]
 
 
+@pytest.mark.parametrize("model", [False, True])
+def test_irrelevant_source_never_opens_escrow(live, model):
+    c, _ = live
+    before = c.get("/state").json()
+    r = c.post(
+        "/run",
+        json=dict(
+            brief="What is the capital of France?", sources=["Bananas are yellow."], model=model
+        ),
+    )
+    assert r.status_code == 409 and "Insufficient evidence" in r.json()["detail"]
+    assert before["events"] == c.get("/state").json()["events"]
+
+
+def test_relevance_checks_citations_and_answer():
+    rows = ["Paris is the capital of France.", "Bananas are yellow."]
+    task = dict(brief="What is the capital of France?", sources=rows, Research=dict(sources=[1, 2]))
+    check("Write", task, dict(text="Paris", sources=[1], quotes=rows[:1]))
+    for ids in [[1], [2], [1, 2]]:
+        with pytest.raises(Rejected):
+            check("Write", task, dict(text=rows[1], sources=ids, quotes=[rows[i - 1] for i in ids]))
+
+
 def test_live_network(live):
     c, procs = live
 
@@ -150,18 +182,40 @@ def test_live_network(live):
     start()
     first = done(c)
     assert "Nova" not in first["proofs"]
-    assert c.post("/lab/reviews").json()["blocked"]
+    challenge = c.post("/lab/reviews").json()
+    assert challenge["blocked"] and len(challenge["attempts"]) == 5
+    assert challenge["before"] == challenge["after"]
+    snapshot = c.get("/state").json()
+    packets = snapshot["run"]["rejected_reviews"]
+    assert len(packets) == 5
+    aliases = {a["name"] for a in challenge["attempts"]}
+    assert len({snapshot["cards"][n]["public"] for n in aliases}) == 5
+    for entry in packets:
+        packet = entry["packet"]
+        who = packet["body"]["agent"]
+        assert who in aliases and snapshot["cards"][who]["owner"] == "Ink"
+        assert (
+            check_signature(snapshot["cards"][who]["public"], packet)["output"]["target"] == "Quill"
+        )
     assert c.post("/reviews/Quill/Scout").json()["credit"] > 0
     assert c.post("/reviews/Quill/Scout").status_code == 409
     assert c.post("/qualify/Nova").json()["qualified"]
     assert c.post("/qualify/Nova").status_code == 409
     c.post("/lab/bad").raise_for_status()
     attacked = done(c)
-    assert any("Nova rejected · Source text mismatch" in x for x in attacked["history"])
+    assert any("Mirage rejected · Source text mismatch" in x for x in attacked["history"])
     cards = c.get("/state").json()["cards"]
-    assert cards["Nova"]["scores"]["Research"] == 50
-    assert cards["Scout"]["scores"]["Research"] < 61
-    assert len({c["public"] for c in cards.values()}) == 7
+    assert cards["Mirage"]["scores"]["Research"] == 50
+    incident = attacked["rejections"][0]
+    assert check_signature(cards["Mirage"]["public"], incident["packet"])["output"]["quotes"] == [
+        "Wholesale offer for INR 1."
+    ]
+    assert cards["Nova"]["scores"]["Research"] >= 60
+    assert cards["Scout"]["scores"]["Research"] >= 60
+    assert len({c["public"] for c in cards.values()}) == len(SERVICES)
+    # A regular run with the same input reaches the same dishonest service.
+    c.post("/run", json=dict(brief=attacked["task"]["brief"], model=False)).raise_for_status()
+    assert done(c)["rejections"][0]["agent"] == "Mirage"
     assert "Shadow" in {cards[x]["owner"] for x in ("Ray", "Lens")}
     start()
     current = until(c, lambda r: r["stage"] == "Research" and r["agent"])["run"]

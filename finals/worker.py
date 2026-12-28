@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI, HTTPException, Request
 
 from .protocol import ROOT, SERVICES, digest, encode, endpoint
+from .verify import relevant_records
 
 NAME = os.getenv("AGENT", "Scout")
 OWNER, SKILLS, TAGS = SERVICES[NAME]
@@ -86,9 +87,10 @@ async def work(skill: str, task: dict) -> dict:
     elif skill == "Plan":
         result = dict(goal=task["brief"], steps=["Research", "Analyze", "Write"])
     else:
-        rows = task["sources"]
+        ids = relevant_records(task["brief"], task["sources"])
+        rows = [task["sources"][i - 1] for i in ids]
         result = dict(
-            sources=list(range(1, len(rows) + 1)),
+            sources=ids,
             text=(
                 "Vector Pro offers 8 GB of GPU memory for INR 78900 within budget."
                 if task["catalog"]
@@ -99,6 +101,9 @@ async def work(skill: str, task: dict) -> dict:
         result["quotes"] = [task["sources"][i - 1] for i in result["sources"]]
     result["engine"] = MODEL if task["model"] else "Rules"
     return result
+
+
+app.state.perform = work
 
 
 def audit(data: dict) -> bool:
@@ -143,15 +148,13 @@ async def respond(action: str, data: dict) -> object:
         busy += 1
         try:
             await asyncio.sleep(float(os.getenv("STEP_DELAY", "1.8")))
-            result = await work(data["skill"], data["task"])
+            result = await app.state.perform(data["skill"], data["task"])
             case = data["case"]
             result.update(
                 run=data["run"],
                 skill=data["skill"],
                 control=sorted(x for x in case["rows"] if x <= case["limit"]),
             )
-            if data.get("fault"):
-                result["quotes"][0] = "Invented price INR 1"
             return result
         finally:
             busy -= 1

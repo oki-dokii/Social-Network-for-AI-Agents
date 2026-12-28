@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from .protocol import PORT, SERVICES, endpoint
+from .protocol import PORT, SERVICES, endpoint, worker_module
 
 
 def main() -> None:
@@ -14,7 +14,7 @@ def main() -> None:
         for name in [*SERVICES, "coordinator"]:
             worker = name != "coordinator"
             port = endpoint(name).split(":")[-1] if worker else str(PORT)
-            module = "finals.worker" if worker else "finals.api"
+            module = worker_module(name) if worker else "finals.api"
             proc = subprocess.Popen(
                 [
                     sys.executable,

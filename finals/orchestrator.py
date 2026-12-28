@@ -9,7 +9,7 @@ import httpx
 from .discovery import rank
 from .protocol import BRIEF, SOURCES, Rejected, check_signature, digest
 from .registry import Registry
-from .verify import check, check_trial, trial
+from .verify import check, check_trial, require_evidence, trial
 
 
 class Orchestrator:
@@ -19,12 +19,11 @@ class Orchestrator:
         self.run = self.book.data.get("last", {})
         self.job = None
         self.active = {}
-        self.fault = False
 
-    def start(self, brief: str, sources: list[str], model: bool, fault: bool = False) -> dict:
+    def start(self, brief: str, sources: list[str], model: bool) -> dict:
         if self.job and not self.job.done():
             raise Rejected("A task is already in progress")
-        self.fault = fault
+        require_evidence(brief, sources)
         task = dict(
             brief=brief,
             sources=sources,
@@ -39,6 +38,7 @@ class Orchestrator:
             steps=["Plan"],
             proofs={},
             handoffs=[],
+            rejections=[],
             bids={},
             stage="Plan",
             agent="",
@@ -104,16 +104,15 @@ class Orchestrator:
         card = self.book.cards[name]
         run.update(stage=skill, agent=name, audit="")
         assignment = run["id"] + skill
-        fault = self.fault and skill == "Research"
-        if fault:
-            self.fault = False
+        before = self.book.score(name, skill)
+        packet = None
         self.book.stake(name, skill, assignment)
         outcome = "refund"
         started = time.monotonic()
         try:
             case = trial()
             result, packet = await self.dispatch(
-                name, "work", dict(skill=skill, task=task, fault=fault, case=case, run=run["id"])
+                name, "work", dict(skill=skill, task=task, case=case, run=run["id"])
             )
             if not check_trial(case, result.get("control")):
                 raise Rejected("Hidden control failed")
@@ -134,10 +133,15 @@ class Orchestrator:
             reason = str(exc) if isinstance(exc, Rejected) else type(exc).__name__
             if not reason.startswith("Suspended") and not isinstance(exc, httpx.HTTPStatusError):
                 outcome = "fail"
+            run["rejections"].append(
+                dict(agent=name, skill=skill, reason=reason, packet=packet, before=before)
+            )
             self.event(f"{name} rejected · {reason} · rediscovering {skill}")
             return False
         finally:
             self.book.settle(assignment, outcome, run["work"])
+            if run["rejections"] and run["rejections"][-1].get("after") is None:
+                run["rejections"][-1]["after"] = self.book.score(name, skill)
             run["agent"] = ""
 
     async def stage(self, skill: str, task: dict) -> None:
@@ -193,9 +197,14 @@ class Orchestrator:
         )
         if run is not self.run or not self.book.cards[author]["enabled"]:
             raise Rejected("Review window closed")
-        for participant in (author, target):
-            self.verify_participation(run, participant)
-        value = self.book.review(run, author, target, rating)
+        try:
+            for participant in (author, target):
+                self.verify_participation(run, participant)
+            value = self.book.review(run, author, target, rating)
+        except Rejected as exc:
+            run.setdefault("rejected_reviews", []).append(dict(packet=packet, reason=str(exc)))
+            self.book.save()
+            raise
         run.setdefault("ratings", []).append(packet)
         self.book.save()
         return value

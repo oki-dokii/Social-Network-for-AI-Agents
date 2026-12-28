@@ -10,6 +10,7 @@ const esc = (s) =>
 let current,
   lastStage,
   badRun,
+  rejectedInput = false,
   ready = false;
 function page() {
   const sections = { desk: "Workspace", agents: "Agents", lab: "Attack lab" };
@@ -33,6 +34,7 @@ function warn(message) {
 }
 async function post(path, data) {
   warn("");
+  rejectedInput = false;
   try {
     const response = await fetch(path, {
       method: "POST",
@@ -49,6 +51,9 @@ async function post(path, data) {
     await refresh();
     return result;
   } catch (error) {
+    rejectedInput =
+      path === "/run" && error.message.startsWith("Insufficient evidence");
+    if (rejectedInput) render(current);
     warn(error.message);
   }
 }
@@ -94,11 +99,11 @@ const fixtures = {
   tamper: ["Tampered bid", "Change a skill score after signing."],
   reviews: [
     "Fake review",
-    "Ask a non-contributor to endorse verified work. Complete a task first.",
+    "Register five Ink aliases to boost Quill. Complete a task with Quill first.",
   ],
   bad: [
     "Bad work",
-    "Submit a false source quote. A backup must complete the same task in rules mode.",
+    "Enroll Mirage, a dishonest supplier. Run a catalog task with normal bidding.",
   ],
 };
 $("cases").innerHTML = Object.entries(fixtures)
@@ -153,11 +158,20 @@ function render(data) {
   $("stop").hidden = !running;
   $("run").disabled = running || !online;
   $("bad").disabled = running;
-  text("state", r.state?.toUpperCase() || "READY");
-  const stages = r.steps || ["Plan", "Research", "Analyze", "Write"];
-  const signed =
-    r.handoffs?.map((h) => [h.work.body.agent, h]) ||
-    Object.entries(r.proofs || {});
+  text(
+    "state",
+    rejectedInput ? "INSUFFICIENT EVIDENCE" : r.state?.toUpperCase() || "READY",
+  );
+  const stages = (!rejectedInput && r.steps) || [
+    "Plan",
+    "Research",
+    "Analyze",
+    "Write",
+  ];
+  const signed = rejectedInput
+    ? []
+    : r.handoffs?.map((h) => [h.work.body.agent, h]) ||
+      Object.entries(r.proofs || {});
   const actor = (skill) =>
     signed.find(([, proof]) => proof.skill === skill)?.[0];
   $("path").innerHTML = stages
@@ -179,13 +193,15 @@ function render(data) {
     .join("");
   text(
     "status",
-    running
-      ? (r.agent || "Selecting worker") +
+    rejectedInput
+      ? "No task started. Add relevant source records."
+      : running
+        ? (r.agent || "Selecting worker") +
           " · " +
           r.stage +
           " · " +
           (r.task.model ? data.model : "Rules")
-      : r.history?.[0] || "Start a task to collect bids and see the plan.",
+        : r.history?.[0] || "Start a task to collect bids and see the plan.",
   );
   const locked = Object.values(holds);
   text(
@@ -214,7 +230,7 @@ function render(data) {
     $("skill").value = stagesBid.at(-1);
   lastStage = r.stage;
   bids(r);
-  $("answer").hidden = r.state !== "completed";
+  $("answer").hidden = rejectedInput || r.state !== "completed";
   if (r.state === "completed") {
     text(
       "engineUsed",
@@ -306,9 +322,21 @@ function render(data) {
       .join(""),
   );
   if (badRun === r.id && badRun && !running) {
-    const fail = r.history.find((x) => x.includes("Source text mismatch"));
+    const fail = r.rejections?.find(
+      (x) => x.agent === "Mirage" && x.reason === "Source text mismatch",
+    );
     text("verdict", fail ? "Bad work · Blocked" : "Bad work · Check run");
-    text("reason", (fail || "No rejection recorded") + " · " + r.state);
+    text(
+      "reason",
+      (fail
+        ? "Mirage signed a false quote · Trust " +
+          fail.before +
+          " → " +
+          fail.after
+        : "No Mirage rejection recorded") +
+        " · " +
+        r.state,
+    );
   }
   update(
     $("events"),

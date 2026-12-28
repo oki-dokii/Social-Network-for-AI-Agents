@@ -48,6 +48,8 @@ def check(skill: str, task: dict, result: dict) -> None:
     if not isinstance(text, str) or not text.strip():
         raise Rejected("No explanation")
 
+    require_evidence(task["brief"], evidence, text)
+
     def numbers(value: str) -> set[str]:
         return set(re.findall(r"\d+(?:\.\d+)?", value.replace(",", "")))
 
@@ -68,3 +70,48 @@ def check(skill: str, task: dict, result: dict) -> None:
             for stated in re.findall(pattern, text, re.IGNORECASE):
                 if stated.replace(",", "") != price:
                     raise Rejected("Product and price disagree")
+
+
+# A conservative English evidence gate, not a semantic entailment model.
+GENERIC = set(
+    """a an the and for in is of on at to about with from by or do does did
+what where which why who when how much many would should could can tell give show me us
+please are was were that this these those i my our your it its as be has have had
+using use provided following given based source sources data records summarize summarise
+summary compare explain recommend list find answer write brief short report best under
+provide name identify describe prioritize determine""".split()
+)
+
+
+def terms(text: str) -> set[str]:
+    words = re.findall(r"[^\W\d_]+", text.casefold())
+    return {
+        word.rstrip("s") if len(word) > 4 else word
+        for word in words
+        if len(word) > 1 and word not in GENERIC
+    }
+
+
+def relevant_records(brief: str, records: list[str]) -> list[int]:
+    focus = terms(brief)
+    if not focus:
+        return list(range(1, len(records) + 1))
+    # Short, specific questions need all key terms in one record.
+    required = min(2, len(focus))
+    return [i for i, row in enumerate(records, 1) if len(terms(row) & focus) >= required]
+
+
+def require_evidence(brief: str, records: list[str], answer: str | None = None) -> None:
+    ids = relevant_records(brief, records)
+    if not ids:
+        raise Rejected("Insufficient evidence · supply a source that addresses the brief")
+    if answer is None:
+        return
+    support = " ".join(records[i - 1] for i in ids)
+    details = terms(support) - terms(brief)
+    facts = set(re.findall(r"\d+", support))
+    if details or facts:
+        if not (details & terms(answer) or facts & set(re.findall(r"\d+", answer))):
+            raise Rejected("Answer lacks a detail from relevant evidence")
+    elif not terms(answer) & terms(support):
+        raise Rejected("Answer unrelated to evidence")
