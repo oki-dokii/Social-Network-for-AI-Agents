@@ -45,3 +45,6 @@ At completion the server signs a versioned snapshot using an Ed25519 issuer iden
 
 ## Phase 8 workflow plan
 The workflow field defaults to laptop. Inventory requests require three integer counts from 0 to 10,000 inclusive, in the order keyboards, monitors and docks. Omit laptop settings. The planner in workflows.py supplies a per-run list. Verified variance inserts Audit before Summary. Stage tools are limited by the actor's skill grants. Selection excludes every already assigned agent. Invalid signed stock results trigger rejection, a 25-point penalty and rediscovery. Successful runs include plan and counts in the signed snapshot. The inventory reward scope includes stock-v1 and the physical counts. Laptop snapshots retain the original scope and add intent, including proposed and applied labels.
+
+## Phase 9 sessions
+The local entry point defaults to a file-backed workspace. The separate visitor process binds each API request to an in-memory workspace through a ContextVar. Child asyncio tasks inherit that binding. Each workspace owns its SQLite connection, score map, active task, worker and offline set. Fixture keys and receipt issuer remain process-wide. See [deployment](DEPLOYMENT.md) for limits and restart behavior.

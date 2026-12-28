@@ -43,3 +43,18 @@ Run Price drift to show that even a ₹1 error matters. Inspect the rejected ₹
 
 ## Show adaptive planning
 Choose Inventory reconciliation, leave counts at 38, 18 and 13, then watch Audit join the team. Explain that a worker cannot verify its own comparison. Repeat with 40, 18 and 12 and show the shorter three-agent plan. No physical stock is changed. This is a deterministic second domain that uses the same agent registry, trust ledger and receipt issuer.
+
+## Final-round setup
+Open the visitor service in a new browser profile for a clean evaluation. Keep the operator service separate for a code edit or optional Qwen check. The demo video uses deterministic rules throughout. Session state survives a reload but ends on visitor-server restart. Carry the ZIP, one-page PDF, MP4 and a working local installation.
+
+| Approximate video position | What to point out |
+|---|---|
+| 0:00 | The normal three-agent task, ranking and trust |
+| 0:18 | False identity and rejection without penalizing the victim |
+| 0:30 | Five false reviews |
+| 0:41 | Signed false price and automatic reassignment |
+| 0:54 | Decision evidence and receipt download |
+| 1:04 | A fourth worker joins the inventory workflow |
+| 1:16 | Operator cancellation |
+
+If asked about deployment, show the separate browser ledgers and clarify that the host, worker identities and issuer are shared. If asked about model quality, distinguish the original one correct choice from the final three correct choices on the same three development examples.

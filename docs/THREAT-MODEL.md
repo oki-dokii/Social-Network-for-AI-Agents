@@ -15,3 +15,6 @@ Each file-backed identity is pinned at first enrollment. Missing or changed priv
 
 ## Receipt boundary
 The receipt attests to the stored observations at completion. Individual agent signatures are not independently replayed by the receipt verifier. A compromised issuer could attest to false events. Pin the public key through a trusted installation before accepting third-party files. In-memory installations use temporary issuer keys. JSON receipts contain the input brief and local run details, so use fictional data only.
+
+## Visitor sessions
+A server-issued cookie selects temporary application state. Browser tabs with the same cookie share control. Different sessions still share the process, keys and issuer. The demo does not provide authenticated accounts, independent hosts, persistent visitor records or public-service abuse controls. See [deployment](DEPLOYMENT.md).

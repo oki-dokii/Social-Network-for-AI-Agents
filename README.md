@@ -3,6 +3,12 @@ A local collaboration network for Dumroo problem 2. Choose a laptop or reconcile
 
 [Watch the captioned demo](submission/AgentTrust-demo.mp4) · [Read the one-page summary](submission/AgentTrust.pdf) · [Judge walkthrough](docs/JUDGES.md)
 
+![AgentTrust laptop comparison](docs/images/workspace.png)
+
+## Choose a workspace
+- **Visitor demo** · Temporary, independent browser sessions with the same rules-mode challenges. After installation run `COOKIE_SECURE=0 .venv/bin/uvicorn visitors:demo --host 127.0.0.1 --port 8160`. [Deployment guide](docs/DEPLOYMENT.md)
+- **Local operator** · Persistent SQLite history and optional local Qwen. Follow the setup below.
+
 ## Run locally
 From this directory with Python 3.12 and uv installed:
 
@@ -58,7 +64,7 @@ For low-memory machines the adapter requests four CPU threads, a 1,024-token con
 - **Workspace** · Click a network role to explore candidates or an assigned agent to inspect trust. Expand the laptop comparison after completion.
 - **Agents** · Inspect tool permissions, owner, public identity and recent score changes.
 - **Reputation** · Compare normal scores and reopen saved timelines from the latest 50 runs.
-- **Attack lab** · Run any of the three isolated demonstrations in one click. The amber summary shows the intervention.
+- **Attack lab** · Run any of the seven isolated demonstrations in one click. The amber summary shows the intervention.
 
 ## Trust controls
 - Try “cheap portable laptop” with automatic detection. Select the ranking priority to resolve the conflict. This also overrides Qwen.
@@ -74,9 +80,11 @@ Existing databases retain runs and scores. The first upgraded launch enrolls new
 3. Switch both agents back online. Availability is shared across local tabs, locked during execution and reset on server restart. Attack simulations ignore these settings.
 4. In **Investigate**, select a previous run. The evidence reflects that run's roster and scores. Older runs without structured evidence show their original timeline.
 
-The captioned recording shows the original Phase 5 workflow. The investigation and availability controls are available in the current app.
+![Rejection evidence and recovery](docs/images/investigation.png)
 
 ## Extended attack lab and signed receipts
+![Attack lab](docs/images/lab.png)
+
 Select **Run all 7 tests** in Attack lab. Keep the tab open while it starts each isolated run. Stop task ends the sequence. The first three scenarios follow the brief. Four more test missing inventory, reversed ranking, duplicate entries and a ₹1 price difference. The dashboard reports observed verdicts across the latest 50 runs, including individual simulations. A block and a completed task are separate outcomes.
 
 For a newly completed run, open **Investigate → Download signed receipt**. This exports the task brief, recorded checks, trust changes, result and decision history. Download the issuer public key from a trusted session separately and retain it. For future receipts from this installation, use that saved key. A public key supplied only by a receipt sender cannot establish their identity.
@@ -104,6 +112,8 @@ Example request to POST /api/tasks:
 ```json
 {"workflow":"inventory","brief":"Reconcile warehouse counts","counts":[38,18,13]}
 ```
+
+![Inventory audit](docs/images/inventory.png)
 
 ## Laptop preference interpretation
 Try “I prefer portability over GPU power”. A single stated preference takes precedence. A mixed brief without clear ordering, or a recognized goal with negation, prompts for a manual choice. For live Qwen, the classifier must return a cue present in the input and choose among controlled attributes. The report shows the proposed goal and the applied decision. This is a limited set of preferences and a small model smoke test.

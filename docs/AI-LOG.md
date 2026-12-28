@@ -31,3 +31,6 @@ Codex implemented the seven-scenario lab and two receipt verification paths. Rev
 
 ## Phase 8
 Codex extended the app to reconcile a fictional warehouse ledger. Qwen's revised goal prompt requires a cue found in the brief. The first integrated rerun got three priorities right but proposed GPU memory for travel. The final version also asks the ranking agent to identify a cue in its normalized goal. The original three laptop briefs then yielded 3/3 raw priorities, 3/3 applied priorities and 3/3 proposed fields, with no fallback. These are repeated development examples, not a held-out accuracy estimate. Inventory uses deterministic arithmetic and a conditional auditor. No model change or retraining occurred.
+
+## Phase 9
+Codex prepared a separate visitor service, session tests, an updated PDF and an 82-second Chrome walkthrough with captions. The first recording and summary covered only the laptop task. The new recording adds inspection, receipt download controls, inventory reconciliation and operator cancellation. The browser ran in rules mode. The deployment configuration was checked with a direct Uvicorn launch because no Docker daemon was available.

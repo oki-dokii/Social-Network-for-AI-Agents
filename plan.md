@@ -34,5 +34,5 @@ Seven isolated simulations, one-click sequence, observed verdicts and completion
 ## Phase 8 delivery
 Two bounded workflows share ranking, permissions, rejection handling, trust and receipts. Inventory inserts an independent audit only for a verified mismatch. The app accepts explicit ordered preferences. Local Qwen scored 3/3 raw goals and 3/3 raw ranking fields on the three original laptop examples. 46 pytest cases passed. Desktop and mobile browser checks covered both plans. The original recording and PDF describe the baseline laptop demonstration.
 
-## Next session
-Phase 9 can prepare a deployment-ready isolated demo and refresh the video and submission summary. The current server remains local, single-operator and unauthenticated. Do not expose it directly or submit the entry automatically.
+## Phase 9 release
+Visitor mode lives in visitors.py and must run as a separate process with one worker. The existing local operator workspace remains persistent. See docs/DEPLOYMENT.md. Updated video, PDF, README images and judge guide are in the repository. Tests cover 47 Python cases and both Chrome entry points. The Docker daemon was unavailable. The deployment file set was tested directly with Uvicorn. No hosting service was provisioned and no contest submission was made. Keep private keys, local ledgers and generated ZIP files out of Git.

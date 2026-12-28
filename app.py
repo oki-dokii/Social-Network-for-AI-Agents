@@ -1,4 +1,5 @@
 import asyncio
+from contextvars import ContextVar
 import copy
 import json
 import os
@@ -24,24 +25,30 @@ database = os.getenv("AGENT_DB", "agent.db")
 db = sqlite3.connect(database, check_same_thread=False)
 issuer = SimpleNamespace(key=Ed25519PrivateKey.generate())
 load_keys(db, database, {**net.agents, "receipt-issuer": issuer})
-db.execute("CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, envelope TEXT)")
 net.keys.update({n: a.key.public_key() for n, a in net.agents.items()})
-db.execute("""CREATE TABLE IF NOT EXISTS rewards (
-    owner TEXT, skill TEXT, scope TEXT, awarded REAL,
-    PRIMARY KEY(owner, skill, scope))""")
-db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, snapshot TEXT)")
-db.execute("CREATE TABLE IF NOT EXISTS trust (id INTEGER PRIMARY KEY, scores TEXT)")
 base = {n: a.skills for n, a in net.agents.items()}
 normal = {n for n,a in net.agents.items() if a.owner != "Shadow"}
-saved = db.execute("SELECT scores FROM trust WHERE id=1").fetchone()
-scores = json.loads(saved[0]) if saved else copy.deepcopy(base)
-for agent, skills in base.items():
-    for skill, initial in skills.items():
-        scores.setdefault(agent, {}).setdefault(skill, initial)
-latest = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
-current = json.loads(latest[0]) if latest else None
-offline = set()
-worker = None
+
+
+def workspace(db):
+    db.execute("CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, envelope TEXT)")
+    db.execute("""CREATE TABLE IF NOT EXISTS rewards (
+        owner TEXT, skill TEXT, scope TEXT, awarded REAL,
+        PRIMARY KEY(owner, skill, scope))""")
+    db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, snapshot TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS trust (id INTEGER PRIMARY KEY, scores TEXT)")
+    saved = db.execute("SELECT scores FROM trust WHERE id=1").fetchone()
+    scores = json.loads(saved[0]) if saved else copy.deepcopy(base)
+    for agent, skills in base.items():
+        for skill, initial in skills.items():
+            scores.setdefault(agent, {}).setdefault(skill, initial)
+    latest = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
+    return SimpleNamespace(db=db, scores=scores, offline=set(), worker=None,
+                           current=json.loads(latest[0]) if latest else None)
+
+
+local = workspace(db)
+active = ContextVar("active_workspace", default=local)
 delay = float(os.getenv("STEP_DELAY", "1.1"))
 
 class Brief(BaseModel):
@@ -57,6 +64,7 @@ class Brief(BaseModel):
 def record(r, message):
     r["events"].append(message)
     r.setdefault("times", [None] * (len(r["events"]) - 1)).append(time.time())
+    db = active.get().db
     with db:
         if r["state"] == "completed":
             r["has_receipt"] = True
@@ -65,8 +73,9 @@ def record(r, message):
         db.execute("INSERT INTO runs VALUES (?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot",
                    (r["id"], json.dumps(r)))
         if r["scenario"] == "normal":
-            db.execute("INSERT OR REPLACE INTO trust VALUES (1,?)", (json.dumps(scores),))
+            db.execute("INSERT OR REPLACE INTO trust VALUES (1,?)", (json.dumps(active.get().scores),))
 
+current = local.current
 if current and current["state"] == "running":
     for item in current.get("attempts", []):
         if item["status"] == "Assigned":
@@ -75,6 +84,7 @@ if current and current["state"] == "running":
     record(current, "Interrupted by server restart.")
 
 def reward_limit(owner, skill, scope):
+    db = active.get().db
     now = time.time()
     if db.execute("SELECT 1 FROM rewards WHERE owner=? AND skill=? AND scope=?",
                   (owner, skill, scope)).fetchone():
@@ -278,7 +288,7 @@ async def public_key():
 
 @app.get("/api/tasks/{task_id}/receipt")
 async def download_receipt(task_id: str):
-    row = db.execute("SELECT envelope FROM receipts WHERE id=?", (task_id,)).fetchone()
+    row = active.get().db.execute("SELECT envelope FROM receipts WHERE id=?", (task_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "No signed completion receipt for this run.")
     return JSONResponse(json.loads(row[0]), headers={
@@ -288,7 +298,7 @@ async def download_receipt(task_id: str):
 @app.get("/api/history")
 async def history():
     """Latest 50 snapshots, newest first. Earlier snapshots lack credit details."""
-    rows = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 50")
+    rows = active.get().db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 50")
     return [{key: run.get(key) for key in ("id", "workflow", "scenario", "state", "scores", "credits", "team", "defence")}
             for run in (json.loads(row[0]) for row in rows)]
 
@@ -299,6 +309,7 @@ class Availability(BaseModel):
 
 @app.post("/api/agents/{name}/availability")
 async def availability(name: str, change: Availability):
+    current, offline = active.get().current, active.get().offline
     if name not in normal:
         raise HTTPException(404, "Choose a normal agent.")
     if current and current["state"] == "running":
@@ -312,14 +323,22 @@ async def availability(name: str, change: Availability):
 
 @app.get("/api/state")
 async def state():
-    return {"run":current, "offline":sorted(offline), "agents":[dict(name=n, owner=a.owner, skill=a.skill,
+    session = active.get()
+    current, offline, scores = session.current, session.offline, session.scores
+    return {"visitor": session is not local, "run":current, "offline":sorted(offline), "agents":[dict(name=n, owner=a.owner, skill=a.skill,
             skills=scores[n], tools={s: net.TOOLS[s] for s in a.skills},
             tool=net.TOOLS[a.skill], key=net.keys[n].public_bytes_raw().hex(),
             score=scores[n][a.skill], initial=a.initial, simulation=n not in normal) for n,a in net.agents.items()]}
 
 @app.post("/api/tasks")
 async def start(data: Brief):
-    global current, worker
+    session = active.get()
+    current, offline, scores = session.current, session.offline, session.scores
+    if session is not local:
+        if data.model:
+            raise HTTPException(422, "Visitor mode uses rules only.")
+        if session.db.execute("SELECT COUNT(*) FROM runs").fetchone()[0] >= 60:
+            raise HTTPException(429, "Visitor run limit reached. Start a new session.")
     if current and current["state"] == "running":
         raise HTTPException(409, "Task already running")
     if data.workflow == "inventory":
@@ -331,21 +350,22 @@ async def start(data: Brief):
         raise HTTPException(422, "Enter a task brief.")
     if data.workflow == "laptop" and data.priority == "Auto" and net.ambiguous(data.brief):
         raise HTTPException(422, "Choose one ranking priority for this mixed or negative brief.")
-    current = dict(**data.model_dump(), id=uuid.uuid4().hex, state="running", events=[], team={}, decisions=[],
+    session.current = current = dict(**data.model_dump(), id=uuid.uuid4().hex, state="running", events=[], team={}, decisions=[],
                    attempts=[], offline=sorted(offline) if data.scenario == "normal" else [],
                    scores=scores if data.scenario=="normal" else copy.deepcopy(base))
     current["plan"] = workflows.plan(data.workflow)
     if data.workflow == "inventory":
         current["scope"] = json.dumps(["stock-v1", data.counts])
     record(current, "Task opened · " + data.scenario + " · " + " → ".join(current["plan"]))
-    worker = asyncio.create_task(execute(current))
+    session.worker = asyncio.create_task(execute(current))
     return current
 
 @app.post("/api/tasks/{task_id}/cancel")
 async def cancel(task_id: str):
+    current = active.get().current
     if not current or current["id"] != task_id or current["state"] != "running":
         raise HTTPException(409, "No matching active task")
-    worker.cancel()
+    active.get().worker.cancel()
     for item in current["attempts"]:
         if item["status"] == "Assigned":
             item["status"] = "Cancelled"
@@ -355,7 +375,7 @@ async def cancel(task_id: str):
 
 @app.get("/api/tasks/{task_id}")
 async def read(task_id: str):
-    row = db.execute("SELECT snapshot FROM runs WHERE id=?", (task_id,)).fetchone()
+    row = active.get().db.execute("SELECT snapshot FROM runs WHERE id=?", (task_id,)).fetchone()
     if not row:
         raise HTTPException(404)
     return json.loads(row[0])

@@ -36,3 +36,6 @@ A clean Git export on macOS with Python 3.12.13 passed all 27 pytest cases using
 
 ## Phase 8 regression
 46 automated cases passed, including an independent stock auditor, clean and mismatched counts, invalid work, bounded integer inputs, typed checks, receipt verification and explicit preference ordering. Chrome covered the seven original simulations plus four-worker and three-worker inventory runs, mobile width, reload and receipt visibility. The live model script ran separately using an in-memory ledger. The final development-set totals are in AI-LOG.md.
+
+## Phase 9 release checks
+Run the full Python suite and the browser script in each mode. The isolation test uses concurrent requests with independent cookies, different availability, separate run IDs, denied cross-session access to history and receipts, cancellation boundaries, model restrictions, expiry and capacity. The visitor browser check opens a second context with an empty ledger. The Docker allowlist was used to prepare a standalone runtime directory. Uvicorn served its health, index and state endpoints on loopback. The Docker daemon was unavailable, so image build and runtime remain unverified.

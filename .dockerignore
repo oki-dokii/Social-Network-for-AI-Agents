@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!requirements.txt
+!app.py
+!visitors.py
+!network.py
+!identity.py
+!workflows.py
+!receipt.py
+!static/
+!static/**

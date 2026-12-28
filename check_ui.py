@@ -132,9 +132,11 @@ def exercise(page):
 
 
 if __name__ == "__main__":
-    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--port", "8157",
+    visitor = "--visitor" in sys.argv
+    target = "visitors:demo" if visitor else "app:app"
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", target, "--port", "8157",
                                "--log-level", "warning"],
-                              env=dict(os.environ, AGENT_DB=":memory:", STEP_DELAY="0.35"))
+                              env=dict(os.environ, AGENT_DB=":memory:", COOKIE_SECURE="0", STEP_DELAY="0.35"))
     try:
         for _ in range(50):
             if server.poll() is not None:
@@ -151,6 +153,15 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.set_default_timeout(6000)
             exercise(page)
+            if visitor:
+                context = browser.new_context()
+                other = context.new_page()
+                other.goto("http://127.0.0.1:8157")
+                expect(other.locator("#connection")).to_have_text("Visitor session")
+                expect(other.locator("#recent")).to_contain_text("No runs yet")
+                expect(other.locator("#model")).to_be_hidden()
+                assert page.request.get("http://127.0.0.1:8157/api/history").json()
+                context.close()
             assert not errors, errors
             browser.close()
             print("Browser checks passed")

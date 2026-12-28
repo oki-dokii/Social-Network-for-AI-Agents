@@ -44,6 +44,7 @@ function showWorkflow(){
   if(!current)network(null)
 }
 $('workflow').onchange=showWorkflow
+let visitor=false
 let agents=[], runs=[], current, version, page, pending=false
 function avatar(role,shadow=false){
   const i=({Intake:0,Reconcile:1,Audit:0,Summary:2})[role]??roles.indexOf(role)
@@ -211,7 +212,7 @@ function showProfile(a){
   $('body').innerHTML=`${avatar(a.skill,a.simulation)}<h2>${a.name}</h2><p>${a.skill} · Owned by ${a.owner}</p>
     ${Object.entries(a.skills).map(([role,score])=>`<div class="between list"><div>${role}<br><small>${a.tools[role]}</small></div><b>${score}/100</b></div>
     ${simulation && current.scores[a.name]?.[role]!=null?`<div class="between list">Simulation · ${role}<b>${current.scores[a.name][role]}/100</b></div>`:''}`).join('')}
-    <p>Ed25519 public key · saved locally</p><code>${a.key}</code>
+    <p>Ed25519 public key · ${visitor?'demo server':'saved locally'}</p><code>${a.key}</code>
     <h3>Recent normal credits</h3>${credits.map(c=>`<div class="between list">${c.skill}<b>${c.before} → ${c.after}</b></div>`).join('')||'<p>No recorded credits in this window.</p>'}`
   $('detail').showModal()
 }
@@ -247,7 +248,7 @@ document.addEventListener('click',async e=>{
     document.querySelector('.network').scrollIntoView({block:'start'})
   }
 })
-function hint(){$('hint').textContent=$('model').checked?'Falls back to rules if Qwen is unavailable':'Rules mode · No model required'}
+function hint(){if(visitor)return;$('hint').textContent=$('model').checked?'Falls back to rules if Qwen is unavailable':'Rules mode · No model required'}
 $('model').onchange=hint
 for(const [id,label] of Object.entries(scenarios)){
   if(![...$('scenario').options].some(option=>option.value===id))$('scenario').add(new Option('Attack · '+label,id))
@@ -330,7 +331,14 @@ async function refresh(){
   try{
     const data=await read('/api/state')
     if(seq!==sequence)return
-    $('connection').textContent='Local network'
+    visitor=!!data.visitor
+    $('model').parentElement.hidden=visitor
+    if(visitor){
+      $('model').checked=false
+      $('hint').textContent='Visitor session · Rules mode only'
+      $('connection').nextElementSibling.textContent='Temporary · Fictional data'
+    }
+    $('connection').textContent=visitor?'Visitor session':'Local network'
     $('connection').className='online'
     const r=data.run
     const key=r?.id+'-'+r?.events.length+'-'+data.agents[0].key+'-'+(data.offline||[]).join(',')
@@ -395,5 +403,8 @@ $('stop').onclick=()=>{
 onhashchange=navigate
 navigate()
 showWorkflow()
-async function poll(){await refresh();setTimeout(poll,650)}
+async function poll(){
+  if(!visitor||!document.hidden||suiteActive)await refresh()
+  setTimeout(poll,visitor&&current?.state!=='running'&&!suiteActive?2500:650)
+}
 poll()

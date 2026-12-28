@@ -9,7 +9,7 @@ import network as net
 def run(scenario="normal", **kw):
     async def task():
         r = await app.start(app.Brief(brief=kw.get("brief","ML"),budget=kw.get("budget",80000),scenario=scenario))
-        await app.worker
+        await app.local.worker
         return r
     return asyncio.run(task())
 
@@ -19,13 +19,13 @@ def run(scenario="normal", **kw):
     ("bad","Mirage / Analysis trust 98 → 73"),
 ])
 def test_challenges(scenario,evidence):
-    before = str(app.scores)
+    before = str(app.local.scores)
     r = run(scenario)
     assert r["state"] == "completed"
     assert any(evidence in e for e in r["events"])
     assert list(r["team"].values()) == ["Scout","Analyst","Scribe"]
     assert r["result"]["rows"][0]["price"] == 78900
-    assert str(app.scores) == before
+    assert str(app.local.scores) == before
 
 def test_priorities():
     assert run(brief="travel")["result"]["rows"][0]["name"] == "Luma Air"
@@ -38,7 +38,7 @@ def test_cancel():
         await asyncio.sleep(0)
         await app.cancel(r["id"])
         with pytest.raises(asyncio.CancelledError):
-            await app.worker
+            await app.local.worker
         assert r["state"] == "cancelled" and "result" not in r
     asyncio.run(task())
 
@@ -70,7 +70,7 @@ def test_model_policy(monkeypatch, available):
     monkeypatch.setattr(net,"choose",choose)
     async def task():
         r = await app.start(app.Brief(brief="between lectures",budget=80000,model=True))
-        await app.worker
+        await app.local.worker
         return r
     r=asyncio.run(task())
     assert r["result"]["rows"][0]["name"] == ("Luma Air" if available else "Vector Pro")
@@ -96,7 +96,7 @@ def test_model_cancellation(monkeypatch):
         await asyncio.wait_for(entered.wait(), 1)
         await app.cancel(r["id"])
         with pytest.raises(asyncio.CancelledError):
-            await app.worker
+            await app.local.worker
         assert r["state"] == "cancelled"
         assert not r["decisions"]
         assert "result" not in r
@@ -135,7 +135,7 @@ def test_restart_preserves_keys_and_reward_limits(tmp_path):
 import asyncio, json, app
 async def exercise():
     r = await app.start(app.Brief(brief='ML',budget=80000))
-    await app.worker
+    await app.local.worker
     print(json.dumps(await app.state()))
 asyncio.run(exercise())
 """
@@ -179,15 +179,15 @@ def test_priority_resolution(brief):
             await app.start(app.Brief(brief=brief,budget=80000))
         assert err.value.status_code == 422
         r = await app.start(app.Brief(brief=brief,budget=80000,priority="Travel"))
-        await app.worker
+        await app.local.worker
         assert r["result"]["metric"] == "grams"
     asyncio.run(scenario())
 
 
 def test_independent_skill_scores(monkeypatch):
-    monkeypatch.setitem(app.scores["Delta"], "Writing", 96)
-    monkeypatch.setitem(app.scores["Scribe"], "Writing", 65)
-    before = app.scores["Delta"]["Analysis"]
+    monkeypatch.setitem(app.local.scores["Delta"], "Writing", 96)
+    monkeypatch.setitem(app.local.scores["Scribe"], "Writing", 65)
+    before = app.local.scores["Delta"]["Analysis"]
     r = run(budget=95000, brief="Value")
     assert r["team"]["Writing"] == "Delta"
     assert r["scores"]["Delta"]["Writing"] == 100
@@ -204,7 +204,7 @@ def test_malformed_analysis_recovery(monkeypatch, wrong):
 
 
 def test_availability_and_saved_decisions(monkeypatch):
-    monkeypatch.setattr(app, "offline", set())
+    monkeypatch.setattr(app.local, "offline", set())
     def switch(name, value):
         asyncio.run(app.availability(name, app.Availability(available=value)))
     switch("Analyst", False)
@@ -248,7 +248,7 @@ def test_active_roster_lock():
         assert error.value.status_code == 409
         await app.cancel(r["id"])
         with pytest.raises(asyncio.CancelledError):
-            await app.worker
+            await app.local.worker
     asyncio.run(test())
     with pytest.raises(app.HTTPException) as error:
         asyncio.run(app.availability("Mirage",app.Availability(available=False)))
@@ -308,7 +308,7 @@ def test_lab_miss_is_counted(monkeypatch):
 def stock_run(counts):
     async def exercise():
         r = await app.start(app.Brief(brief="Warehouse", workflow="inventory", counts=counts))
-        await app.worker
+        await app.local.worker
         return r
     return asyncio.run(exercise())
 
@@ -329,11 +329,11 @@ def test_inventory_planning_and_receipt():
 
 
 def test_independent_auditor(monkeypatch):
-    monkeypatch.setattr(app, "offline", {"Analyst"})
+    monkeypatch.setattr(app.local, "offline", {"Analyst"})
     r = stock_run([40,17,12])
     assert r["team"]["Reconcile"] == "Delta"
     assert r["team"]["Audit"] == "Echo"
-    app.offline.add("Echo")
+    app.local.offline.add("Echo")
     blocked = stock_run([40,17,12])
     assert blocked["state"] == "failed" and "result" not in blocked
     assert blocked["attempts"][-1]["skill"] == "Audit"
@@ -341,7 +341,7 @@ def test_independent_auditor(monkeypatch):
 
 def test_stock_rejects_bad_count(monkeypatch):
     monkeypatch.setattr(net.agents["Analyst"], "call", lambda *_: [])
-    monkeypatch.setitem(app.scores["Analyst"], "Reconcile", 95)
+    monkeypatch.setitem(app.local.scores["Analyst"], "Reconcile", 95)
     r = stock_run([40,18,11])
     assert r["team"]["Reconcile"] == "Delta"
     assert r["attempts"][1]["status"] == "Rejected"

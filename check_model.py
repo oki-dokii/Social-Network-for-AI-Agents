@@ -14,7 +14,7 @@ async def main():
                             ("I want the lowest possible price", "Value")]:
         start = time.monotonic()
         run = await app.start(app.Brief(brief=brief, budget=80000, model=True))
-        await app.worker
+        await app.local.worker
         print(brief, round(time.monotonic()-start, 2), run["events"], flush=True)
         assert run["state"] == "completed"
         print(run["result"]["report"], flush=True)
