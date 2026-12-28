@@ -37,3 +37,6 @@ Run the standard task. Delta now wins 98 to 94. Scout and Scribe still participa
 
 ## Optional Phase 6 live segment
 After Bad work, open Investigate. Compare the passed signature check to the failed output check, then show why the second discovery excluded Mirage. For an interactive change without editing code, toggle Analyst offline under Agents, select Normal run and show Delta winning. Restore Analyst before the next demo.
+
+## Phase 7 extension
+Run Price drift to show that even a ₹1 error matters. Inspect the rejected ₹78,899 quote against ₹78,900. Download the receipt and verify it locally using the saved issuer key. Explain the distinction between a verified completion and the rejected work recorded inside it. The seven-test suite is optional during the live call.

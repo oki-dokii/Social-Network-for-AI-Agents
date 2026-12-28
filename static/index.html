@@ -20,7 +20,12 @@
 <header><div><h1 id="title">Workspace</h1><p id="subtitle"></p></div>
 <button hidden id="stop" class="danger">Stop task</button></header>
 <div id="error" role="alert"></div>
-<section id="lab" hidden><div id="attacks"></div></section>
+<section id="lab" hidden>
+<article class="labpanel"><div class="between"><h2>Defence results</h2><button class="primary" id="suite">Run all 7 tests</button></div>
+<p id="progress" role="status"></p><div id="metrics"></div>
+<small>Latest 50 runs · Only simulations with a recorded verdict count. Completion is tracked separately.</small>
+</article>
+<div id="attacks"></div></section>
 <section id="work">
 <div class="columns">
 <div>
@@ -44,7 +49,14 @@
 <div id="evidence"></div><ol id="events"></ol></article>
 </div></div></section>
 <section id="investigate" hidden>
-<article><label for="auditRun">Inspect run</label><select id="auditRun"></select><div id="summary"></div></article>
+<article><label for="auditRun">Inspect run</label><select id="auditRun"></select><div id="summary"></div>
+<div id="receipt" hidden><div class="downloads"><a id="saveReceipt" download>Download signed receipt ↓</a><a href="/api/issuer-key" download>Issuer public key ↓</a></div>
+<small>Includes the brief and recorded evidence. Keep the public key from a trusted session to check future receipts offline.</small></div>
+<details class="verify"><summary>Verify a receipt locally</summary>
+<p>Choose a receipt and the trusted issuer key you saved separately. Files stay in this browser.</p>
+<label>Receipt JSON<input type="file" id="proof" accept=".json"></label>
+<label>Trusted public key<input type="file" id="pinned" accept=".pub,.txt"></label>
+<button type="button" id="verify">Verify signature</button><p id="verdict" role="status"></p></details></article>
 <div id="audit"></div></section>
 <section id="directory" hidden>
 <article><h2>Availability for normal runs</h2><p>Switch agents offline to test discovery. Changes last until the server restarts. Attack simulations always use the full roster.</p><div id="availability"></div></article><div id="profiles"></div></section>

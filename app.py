@@ -11,13 +11,19 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse, PlainTextResponse
+from types import SimpleNamespace
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import receipt
 import network as net
 from identity import load_keys
 
 app = FastAPI()
 database = os.getenv("AGENT_DB", "agent.db")
 db = sqlite3.connect(database, check_same_thread=False)
-load_keys(db, database, net.agents)
+issuer = SimpleNamespace(key=Ed25519PrivateKey.generate())
+load_keys(db, database, {**net.agents, "receipt-issuer": issuer})
+db.execute("CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, envelope TEXT)")
 net.keys.update({n: a.key.public_key() for n, a in net.agents.items()})
 db.execute("""CREATE TABLE IF NOT EXISTS rewards (
     owner TEXT, skill TEXT, scope TEXT, awarded REAL,
@@ -40,7 +46,7 @@ delay = float(os.getenv("STEP_DELAY", "1.1"))
 class Brief(BaseModel):
     brief: str = Field(min_length=1, max_length=300)
     budget: int = Field(gt=0, le=10000000)
-    scenario: Literal["normal","impersonation","reviews","bad"] = "normal"
+    scenario: Literal["normal","impersonation","reviews","bad","omit","reverse","duplicate","subtle"] = "normal"
     model: bool = False
     priority: Literal["Auto", "Travel", "Value", "ML"] = "Auto"
 
@@ -48,6 +54,10 @@ def record(r, message):
     r["events"].append(message)
     r.setdefault("times", [None] * (len(r["events"]) - 1)).append(time.time())
     with db:
+        if r["state"] == "completed":
+            r["has_receipt"] = True
+            envelope = receipt.issue(r, issuer.key)
+            db.execute("INSERT INTO receipts VALUES (?,?)", (r["id"], json.dumps(envelope)))
         db.execute("INSERT INTO runs VALUES (?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot",
                    (r["id"], json.dumps(r)))
         if r["scenario"] == "normal":
@@ -123,7 +133,9 @@ async def execute(r):
         await asyncio.sleep(delay)
         if scenario == "impersonation":
             if accept("Mask", "compare", [], "Analyst"):
+                r["defence"] = "missed"
                 raise ValueError("Impersonation succeeded")
+            r["defence"] = "blocked"
             incident = dict(agent="Mask", skill="Identity", status="Rejected",
                             signature=False, claimed="Analyst")
             attempts.append(incident)
@@ -138,12 +150,13 @@ async def execute(r):
                 reviews.append(dict(agent=alias, signature=signed, accepted=allowed_review))
                 if not allowed_review:
                     blocked += 1
+            r["defence"] = "blocked" if blocked == 5 else "missed"
             attempts.append(dict(skill="Reviews", agent="Mask", reviews=reviews,
                                  status="Rejected" if blocked == 5 else "Review required",
                                  before=50, after=r["scores"]["Mask"]["Analysis"],
                                  detail=f"{blocked}/5 reviews rejected · same owner, no completed task"))
             record(r, f"{blocked}/5 reviews for Mask rejected · same owner, no completed task · Mask 50 → 50")
-        elif scenario == "bad":
+        elif scenario in {"bad", "omit", "reverse", "duplicate", "subtle"}:
             allowed.add("Mirage")
 
         for skill, tool in net.TOOLS.items():
@@ -196,17 +209,21 @@ async def execute(r):
                                             list(net.LABEL), metric)
                     if proposed != metric:
                         record(r, f"Overrode {proposed} · {priority} requires {metric}")
-                    comparison = actor.call(tool, (rows, metric))
+                    if name == "Mirage" and scenario == "reverse" and len(rows) < 2:
+                        raise ValueError("Ranking test needs two qualifying products. Try ₹69,900 or more.")
+                    comparison = actor.call(tool, (rows, metric, scenario))
                     attempt.update(signature=accept(name, tool, comparison),
                                    valid=net.valid(comparison, r["budget"], metric),
                                    discrepancies=net.price_evidence(comparison))
+                    if name == "Mirage":
+                        r["defence"] = "blocked" if not (attempt["signature"] and attempt["valid"]) else "missed"
                     detail = net.LABEL[metric]
                     if not (attempt["signature"] and attempt["valid"]):
                         attempt["status"] = "Rejected"
                         excluded.add(name)
                         r["team"].pop(skill)
                         credit(r, name, skill, -25,
-                               f"Rejected comparison · {net.rejection_reason(comparison)} · rediscovering", attempt)
+                               f"Rejected comparison · {net.rejection_reason(comparison, r["budget"], metric)} · rediscovering", attempt)
                         await asyncio.sleep(delay)
                         continue
                 else:
@@ -232,14 +249,30 @@ async def execute(r):
     except Exception as exc:
         if attempt and attempt.get("status") == "Assigned":
             attempt.update(status="Failed", detail=str(exc) if isinstance(exc, ValueError) else "Step failed")
+        r.pop("has_receipt", None)
         r["state"] = "failed"
         record(r, str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
+
+@app.get("/api/issuer-key")
+async def public_key():
+    return PlainTextResponse(issuer.key.public_key().public_bytes_raw().hex(),
+                             headers={"Content-Disposition": "attachment; filename=agenttrust.pub"})
+
+
+@app.get("/api/tasks/{task_id}/receipt")
+async def download_receipt(task_id: str):
+    row = db.execute("SELECT envelope FROM receipts WHERE id=?", (task_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "No signed completion receipt for this run.")
+    return JSONResponse(json.loads(row[0]), headers={
+        "Content-Disposition": f"attachment; filename=agenttrust-{task_id}.json"})
+
 
 @app.get("/api/history")
 async def history():
     """Latest 50 snapshots, newest first. Earlier snapshots lack credit details."""
     rows = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 50")
-    return [{key: run.get(key) for key in ("id", "scenario", "state", "scores", "credits", "team")}
+    return [{key: run.get(key) for key in ("id", "scenario", "state", "scores", "credits", "team", "defence")}
             for run in (json.loads(row[0]) for row in rows)]
 
 

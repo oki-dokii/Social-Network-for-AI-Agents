@@ -75,3 +75,16 @@ Existing databases retain runs and scores. The first upgraded launch enrolls new
 4. In **Investigate**, select a previous run. The evidence reflects that run's roster and scores. Older runs without structured evidence show their original timeline.
 
 The captioned recording shows the original Phase 5 workflow. The investigation and availability controls are available in the current app.
+
+## Extended attack lab and signed receipts
+Select **Run all 7 tests** in Attack lab. Keep the tab open while it starts each isolated run. Stop task ends the sequence. The first three scenarios follow the brief. Four more test missing inventory, reversed ranking, duplicate entries and a ₹1 price difference. The dashboard reports observed verdicts across the latest 50 runs, including individual simulations. A block and a completed task are separate outcomes.
+
+For a newly completed run, open **Investigate → Download signed receipt**. This exports the task brief, recorded checks, trust changes, result and decision history. Download the issuer public key from a trusted session separately and retain it. For future receipts from this installation, use that saved key. A public key supplied only by a receipt sender cannot establish their identity.
+
+In **Investigate → Verify a receipt locally**, select the downloaded JSON and trusted .pub file. Neither is uploaded. Alternatively, copy receipt.py, the receipt and trusted key to a machine with Python and cryptography installed. No running server or private key is required.
+
+```sh
+.venv/bin/python receipt.py agenttrust-RUNID.json --key agenttrust.pub
+```
+
+Substitute the actual downloaded filename. Exit status 0 indicates a valid signed completion. A failed check returns status 1. A valid signature authenticates what this local issuer recorded. It cannot establish the accuracy of the model, independence of the operator, or real-world truth of the fictional data. Legacy, failed and cancelled runs have no downloadable completion receipt.

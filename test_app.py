@@ -253,3 +253,53 @@ def test_active_roster_lock():
     with pytest.raises(app.HTTPException) as error:
         asyncio.run(app.availability("Mirage",app.Availability(available=False)))
     assert error.value.status_code == 404
+
+
+@pytest.mark.parametrize("scenario,reason", [
+    ("omit","missing qualifying product"), ("reverse","incorrect ranking"),
+    ("duplicate","duplicate catalog entry"), ("subtle","₹78,899"),
+])
+def test_lab_variants(scenario, reason):
+    r = run(scenario)
+    assert r["defence"] == "blocked" and r["state"] == "completed"
+    failed = r["attempts"][1]
+    assert failed["signature"] and not failed["valid"] and reason in failed["detail"]
+    assert r["result"]["rows"][0]["price"] == 78900
+    assert r["team"]["Analysis"] == "Analyst"
+
+
+def test_unexercised_scenario():
+    r = run("reverse",budget=54900)
+    assert r["state"] == "failed" and "defence" not in r
+    with pytest.raises(app.HTTPException) as err:
+        asyncio.run(app.download_receipt(r["id"]))
+    assert err.value.status_code == 404
+
+
+def test_receipt_export(tmp_path):
+    import json
+    import subprocess
+    import sys
+    import receipt
+    from cryptography.exceptions import InvalidSignature
+
+    r = run("bad")
+    raw = asyncio.run(app.download_receipt(r["id"])).body
+    key = asyncio.run(app.public_key()).body.decode()
+    envelope = json.loads(raw)
+    assert receipt.verify(envelope, key) == r
+    keyfile, proof = tmp_path / "issuer.pub", tmp_path / "receipt.json"
+    keyfile.write_text(key)
+    proof.write_bytes(raw)
+    command = [sys.executable, "receipt.py", str(proof), "--key", str(keyfile)]
+    assert subprocess.run(command, capture_output=True).returncode == 0
+    with pytest.raises(InvalidSignature):
+        receipt.verify(envelope, net.keys["Scout"].public_bytes_raw().hex())
+    envelope["payload"] = envelope["payload"].replace("Vector Pro", "Other")
+    proof.write_text(json.dumps(envelope))
+    assert subprocess.run(command, capture_output=True).returncode == 1
+
+
+def test_lab_miss_is_counted(monkeypatch):
+    monkeypatch.setattr(net.agents["Mirage"], "call", lambda tool, data: net.agents["Analyst"].call(tool, data))
+    assert run("bad")["defence"] == "missed"

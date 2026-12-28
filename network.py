@@ -72,10 +72,18 @@ class Agent:
         if tool == "filter_catalog":
             return [dict(p) for p in CATALOG if p["price"] <= data]
         if tool == "compare":
-            rows, metric = data
+            rows, metric, *variant = data
             result = sorted(rows, key=lambda p: p[metric], reverse=metric == "gpu")
             if self.name == "Mirage":
-                result[0] = dict(result[0], price=1)
+                case = variant[0] if variant else "bad"
+                if case == "omit":
+                    return result[1:]
+                if case == "reverse":
+                    return result[::-1]
+                if case == "duplicate":
+                    return result + [result[0]]
+                price = result[0]["price"] - 1 if case == "subtle" else 1
+                result[0] = dict(result[0], price=price)
             return result
         return compose(*data)
 
@@ -174,7 +182,7 @@ def valid(rows, budget, metric=None):
     values = [p[metric] for p in rows]
     return all(x >= y if metric == "gpu" else x <= y for x, y in zip(values, values[1:]))
 
-def rejection_reason(rows):
+def rejection_reason(rows, budget=None, metric=None):
     if isinstance(rows, list):
         for row in rows:
             if not isinstance(row, dict):
@@ -182,6 +190,16 @@ def rejection_reason(rows):
             item = next((p for p in CATALOG if p["name"] == row.get("name")), None)
             if item and type(row.get("price")) is int and item["price"] != row["price"]:
                 return f"{item['name']} quoted ₹{row['price']:,} vs catalog ₹{item['price']:,}"
+    if budget and isinstance(rows, list) and all(isinstance(p, dict) and
+                                                isinstance(p.get("name"), str) for p in rows):
+        names = [p["name"] for p in rows]
+        if len(names) != len(set(names)):
+            return "duplicate catalog entry"
+        missing = [p["name"] for p in CATALOG if p["price"] <= budget and p["name"] not in names]
+        if missing:
+            return "missing qualifying product: " + ", ".join(missing)
+        if metric and valid(rows, budget) and not valid(rows, budget, metric):
+            return f"incorrect ranking by {metric}"
     return "invalid signature, inventory, specifications or ranking"
 
 

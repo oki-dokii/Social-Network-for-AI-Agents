@@ -32,3 +32,6 @@ Resolve conflicting goals before opening the run. Discovery excludes workers alr
 
 ## Phase 6 investigation
 Normal run → freeze current availability → filter matching candidates → record every decision → dispatch → check permissions, signature and output → record trust. A rejected analyst stays in the evidence, is removed from the active team and cannot be selected again in that run. With no eligible worker, record the exclusions and stop. Attack simulations always use their own roster.
+
+## Phase 7 completion
+The challenge records a verdict when evaluated. The task may subsequently recover, fail or be cancelled. Only successful completion issues a receipt. The issuer signs the completed snapshot before the SQLite transaction commits. The verifier checks the signature against an independently saved issuer public key and checks the payload format and completion state.

@@ -22,3 +22,6 @@ Ranking priority defaults to automatic detection. Mixed or negative keywords pro
 
 ## Phase 6 controls
 Agents includes keyboard-accessible availability switches. Workspace links to availability and the latest investigation. Investigate supports up to 50 recent runs. Each handoff shows the observed tool, signature and output checks alongside trust changes. Expand Discovery for the roster, ranking and exclusions. Rejected attempts retain their original scores after recovery. Legacy snapshots show only their timeline.
+
+## Phase 7 operator controls
+Attack lab shows a seven-case sequence, per-case totals and counts for tested, blocked, missed and completed after rejection. Stop task cancels the sequence. Investigate offers signed downloads for newly completed runs. Its file checker runs locally through browser Web Crypto. Python verification is available on machines without browser Ed25519 support.

@@ -19,11 +19,15 @@ const pages={
   trust:['Reputation','Network trust excludes attacks. History covers the latest 50 runs.'],
   lab:['Attack lab','Each simulation starts with fresh scores and uses the default ₹80,000 machine learning brief.']
 }
-const scenarios={normal:'Normal run',impersonation:'Impersonation',reviews:'Fake reviews',bad:'Bad work'}
+const scenarios={normal:'Normal run',impersonation:'Impersonation',reviews:'Fake reviews',bad:'Bad work',omit:'Missing winner',reverse:'Reversed ranking',duplicate:'Duplicate product',subtle:'Price drift'}
 const attacks={
   impersonation:'Mask signs a message using Analyst’s identity.',
   reviews:'Five aliases endorse Mask without verified work.',
-  bad:'Mirage invents a ₹1 price. Watch the team find a replacement.'
+  bad:'Mirage invents a ₹1 price. Watch the team find a replacement.',
+  omit:'The analyst leaves out the best affordable laptop.',
+  reverse:'All products are correct, but the ranking is backwards.',
+  duplicate:'A qualifying product appears twice in the comparison.',
+  subtle:'The winning price is understated by just ₹1.'
 }
 const roles=['Research','Analysis','Writing']
 let agents=[], runs=[], current, version, page, pending=false
@@ -57,6 +61,8 @@ function navigate(){
 function renderAudit(r){
   const audit=$('audit')
   audit.replaceChildren()
+  $('receipt').hidden=!r?.has_receipt
+  if(r?.has_receipt)$('saveReceipt').href='/api/tasks/'+r.id+'/receipt'
   $('summary').textContent=r ? [scenarios[r.scenario],r.id.slice(0,8),r.state,r.brief,money(r.budget)].join(' · ') : 'Run a task to collect evidence.'
   if(!r)return
   if(!r.attempts){
@@ -216,7 +222,80 @@ document.addEventListener('click',async e=>{
 })
 function hint(){$('hint').textContent=$('model').checked?'Falls back to rules if Qwen is unavailable':'Rules mode · No model required'}
 $('model').onchange=hint
-$('attacks').innerHTML=Object.entries(attacks).map(([id,text])=>`<article><h3>${scenarios[id]}</h3><p>${text}</p><button class="primary" data-attack="${id}">Run ${scenarios[id].toLowerCase()} →</button></article>`).join('')
+for(const [id,label] of Object.entries(scenarios)){
+  if(![...$('scenario').options].some(option=>option.value===id))$('scenario').add(new Option('Attack · '+label,id))
+}
+$('attacks').innerHTML=Object.entries(attacks).map(([id,text])=>`<article><h3>${scenarios[id]}</h3><p>${text}</p><small id="counts-${id}"></small><button class="primary" data-attack="${id}">Run ${scenarios[id].toLowerCase()} →</button></article>`).join('')
+function defenceStats(){
+  const tested=runs.filter(r=>r.scenario!=='normal'&&['blocked','missed'].includes(r.defence))
+  const blocked=tested.filter(r=>r.defence==='blocked')
+  const stats=[['Tested',tested.length],['Blocked',blocked.length],['Missed',tested.length-blocked.length],
+               ['Completed after block',blocked.filter(r=>r.state==='completed').length]]
+  $('metrics').innerHTML=stats.map(([label,value])=>`<div><b>${value}</b><small>${label}</small></div>`).join('')
+  for(const id of Object.keys(attacks)){
+    const results=tested.filter(r=>r.scenario===id)
+    $('counts-'+id).textContent=results.length?`${results.filter(r=>r.defence==='blocked').length} of ${results.length} blocked`:'No recorded verdicts'
+  }
+}
+function hexBytes(hex,length){
+  if(typeof hex!=='string'||hex.length!==length*2||!/^[a-f0-9]+$/i.test(hex))throw Error()
+  return Uint8Array.from(hex.match(/../g),pair=>parseInt(pair,16))
+}
+for(const id of ['proof','pinned'])$(id).onchange=()=>{$('verdict').textContent=''}
+$('verify').onclick=async()=>{
+  const out=$('verdict')
+  const file=$('proof').files[0], pin=$('pinned').files[0]
+  if(!file||!pin){out.textContent='Select both files.';return}
+  try{
+    const envelope=JSON.parse(await file.text())
+    if(typeof envelope.payload!=='string'||Object.keys(envelope).length!==2)throw Error()
+    const key=await crypto.subtle.importKey('raw',hexBytes((await pin.text()).trim(),32),'Ed25519',false,['verify'])
+    const ok=await crypto.subtle.verify('Ed25519',key,hexBytes(envelope.signature,64),new TextEncoder().encode(envelope.payload))
+    if(!ok)throw Error()
+    const {format,run}=JSON.parse(envelope.payload)
+    if(format!=='agenttrust.completion.v1'||run.state!=='completed')throw Error()
+    out.textContent='Verified completion · '+run.id+' · '+scenarios[run.scenario]+' · '+run.result.rows[0].name
+    out.className='pass'
+  }catch(err){
+    out.textContent=err.name==='NotSupportedError'?'Use the offline Python verifier in README.':'Verification failed. Check both files.'
+    out.className='fail'
+  }
+}
+let suiteActive=false, suiteRun=null
+function lockActions(){
+  const busy=current?.state==='running'
+  $('stop').hidden=!busy&&!suiteActive
+  $('suite').disabled=!!busy||suiteActive
+  document.querySelectorAll('#task textarea,#task input,#task select,#run,[data-attack]').forEach(el=>el.disabled=busy||suiteActive)
+}
+$('suite').onclick=async()=>{
+  if(pending||suiteActive)return
+  suiteActive=true
+  lockActions()
+  let completed=0,blocked=0
+  try{
+    for(const scenario of Object.keys(attacks)){
+      if(!suiteActive)break
+      $('progress').textContent=`Test ${completed+1} of 7 · ${scenarios[scenario]}`
+      suiteRun=await read('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({brief:'Training machine learning models',budget:80000,scenario})})
+      if(!suiteActive){
+        await post('/api/tasks/'+suiteRun.id+'/cancel')
+        break
+      }
+      while(suiteActive&&suiteRun.state==='running'){
+        await new Promise(resolve=>setTimeout(resolve,450))
+        suiteRun=await read('/api/tasks/'+suiteRun.id)
+      }
+      if(suiteRun.state==='cancelled'||!suiteActive)break
+      completed++
+      if(suiteRun.defence==='blocked')blocked++
+      suiteRun=null
+    }
+    $('progress').textContent=completed===7?`Suite finished · ${blocked} of 7 blocked`:`Suite stopped · ${completed} tests finished`
+  }catch{$('progress').textContent='Suite interrupted. Check the latest run before restarting.'}
+  finally{suiteActive=false;suiteRun=null;await refresh();lockActions()}
+}
 let sequence=0
 async function refresh(){
   const seq=++sequence
@@ -241,14 +320,14 @@ async function refresh(){
     current=r
     $('profiles').innerHTML=agents.map(profile).join('')
     const busy=r?.state==='running'
-    $('stop').hidden=!busy
+    lockActions()
     showAvailability(data.offline||[],busy)
     $('inspect').hidden=!r
     const selected=$('auditRun').value
     $('auditRun').innerHTML='<option value="">Latest run</option>'+history.slice(1).map(x=>`<option value="${x.id}">${scenarios[x.scenario]} · ${x.id.slice(0,8)} · ${x.state}</option>`).join('')
     $('auditRun').value=history.slice(1).some(x=>x.id===selected)?selected:''
     if(page==='investigate'&&!$('auditRun').value)renderAudit(r)
-    document.querySelectorAll('textarea,input,select,#run,[data-attack]').forEach(el=>el.disabled=busy)
+    defenceStats()
     network(r)
     historyViews()
     version=key
@@ -274,7 +353,11 @@ $('task').onsubmit=e=>{
   e.preventDefault()
   post('/api/tasks',{brief:$('brief').value,priority:$('priority').value,budget:+$('budget').value,scenario:$('scenario').value,model:$('model').checked})
 }
-$('stop').onclick=()=>post('/api/tasks/'+current.id+'/cancel')
+$('stop').onclick=()=>{
+  const active=suiteActive?suiteRun:current
+  suiteActive=false
+  if(active?.state==='running')post('/api/tasks/'+active.id+'/cancel')
+}
 onhashchange=navigate
 navigate()
 async function poll(){await refresh();setTimeout(poll,650)}

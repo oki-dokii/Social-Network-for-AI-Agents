@@ -30,3 +30,6 @@ A clean Git export on macOS with Python 3.12.13 passed all 27 pytest cases using
 
 ## Phase 6 regression
 30 pytest cases passed. The new cases cover availability, blocked discovery, roster locking, run isolation and saved evidence across all three attacks. Chrome checks cover Delta's reassignment, restored availability, reload, historical review selection and mobile investigation layout. The original video predates this view.
+
+## Phase 7 regression
+37 pytest cases passed. The isolated Chrome test ran the original attacks separately and then the full suite. All seven suite runs recorded a block, including omission, reversal, duplication and ₹1 drift. Evidence counts cover the latest 50 runs, so three earlier individual verdicts plus the suite yielded ten recorded verdicts in that session. The test also stopped an in-progress suite and checked downloads, a correct receipt, edited content and an unrelated public key. The offline Python verifier rejected the same two classes of invalid input. These are controlled fixture results, not a general security rate.

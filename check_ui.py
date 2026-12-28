@@ -1,5 +1,7 @@
 """Optional end-to-end test. Requires Playwright and installed Chrome."""
 import os
+import tempfile
+import json
 import subprocess
 import sys
 import time
@@ -68,6 +70,29 @@ def exercise(page):
     page.set_viewport_size({"width":1440,"height":960})
     page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path="/tmp/at6-desktop.png")
+    with tempfile.TemporaryDirectory() as tmp:
+        for link, target in [('#saveReceipt','receipt.json'), ('a[href="/api/issuer-key"]','issuer.pub')]:
+            with page.expect_download() as download:
+                page.click(link)
+            download.value.save_as(os.path.join(tmp,target))
+        page.click('.verify summary')
+        proof = os.path.join(tmp,'receipt.json')
+        pin = os.path.join(tmp,'issuer.pub')
+        page.set_input_files('#proof',proof)
+        page.set_input_files('#pinned',pin)
+        page.click('#verify')
+        expect(page.locator('#verdict')).to_contain_text('Verified completion')
+        page.set_input_files('#pinned',dict(name='other.pub',mimeType='text/plain',buffer=b'00'*32))
+        page.click('#verify')
+        expect(page.locator('#verdict')).to_contain_text('Verification failed')
+        page.set_input_files('#pinned',pin)
+        with open(proof) as f:
+            envelope = json.load(f)
+        envelope['payload'] = envelope['payload'].replace('Vector Pro','Other')
+        page.set_input_files('#proof',dict(name='edited.json',mimeType='application/json',
+                                           buffer=json.dumps(envelope).encode()))
+        page.click('#verify')
+        expect(page.locator('#verdict')).to_contain_text('Verification failed')
     page.select_option('#auditRun',index=1)
     expect(page.locator('#audit')).to_contain_text("Alias5")
     page.click('a[href="#workspace"]')
@@ -76,6 +101,16 @@ def exercise(page):
     expect(page.locator("#state")).to_have_text("cancelled")
     page.reload()
     expect(page.locator("#state")).to_have_text("cancelled")
+    page.click('a[href="#lab"]')
+    page.click('#suite')
+    expect(page.locator('#progress')).to_contain_text('Test 1')
+    page.click('#stop')
+    expect(page.locator('#progress')).to_contain_text('Suite stopped')
+    page.click('#suite')
+    expect(page.locator('#progress')).to_contain_text('7 of 7 blocked', timeout=45000)
+    expect(page.locator('#counts-subtle')).to_contain_text('1 of 1 blocked')
+    page.evaluate("window.scrollTo(0,0)")
+    page.screenshot(path="/tmp/at7-desktop.png")
 
 
 if __name__ == "__main__":

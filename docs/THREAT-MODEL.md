@@ -12,3 +12,6 @@ Results bind run, sender, tool and output using Ed25519 over sorted compact JSON
 Verified work can earn five points capped at 100. A cancelled task retains earlier credit. Penalties apply even if the positive reward limit is reached. The score floor is zero. A normal owner can earn at most twice per skill in 24 hours and once per equivalent priority and shortlist over the ledger lifetime. Simulations do not touch this ledger. Distinct-owner collusion and host compromise remain outside the demo.
 
 Each file-backed identity is pinned at first enrollment. Missing or changed private keys block startup. File permissions limit access, but keys are unencrypted and the same operating-system user controls the verifier, private keys and database. No production key vault, remote attestation or independent owner verification is provided. Automatic preference handling uses simple keywords and can misread subtle wording.
+
+## Receipt boundary
+The receipt attests to the stored observations at completion. Individual agent signatures are not independently replayed by the receipt verifier. A compromised issuer could attest to false events. Pin the public key through a trusted installation before accepting third-party files. In-memory installations use temporary issuer keys. JSON receipts contain the input brief and local run details, so use fictional data only.

@@ -25,3 +25,6 @@ Codex prepared the judge walkthrough, one-page summary and test setup. Chrome re
 
 ## Phase 6
 Codex added discovery explanations, operator availability controls and a saved investigation view. The review found the original network map replaced the failed analyst, leaving the rejection visible only in event text. Structured attempts now retain the failure and successful replacement. Older timelines were kept intact without inferring missing checks.
+
+## Phase 7
+Codex implemented the seven-scenario lab and two receipt verification paths. Review distinguished rejecting a submission from completing recovery. These are counted separately. A negative control in pytest substitutes correct work for the faulty fixture to check that an unblocked scenario is counted as missed. Receipt verification uses a trusted key provided separately from the receipt.

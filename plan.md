@@ -28,5 +28,8 @@ Clean source export with Python 3.12.13 passed 27 tests and the optional Chrome 
 ## Phase 6 delivery
 Availability controls for normal runs, saved candidate decisions and the Investigate dashboard shipped after the initial demo. 30 pytest cases and the expanded desktop/mobile Chrome script passed. The Phase 5 recording remains the baseline walkthrough. The local ZIP should be rebuilt from each release commit.
 
+## Phase 7 delivery
+Seven isolated simulations, one-click sequence, observed verdicts and completion totals. New completed tasks carry signed receipts from a persistent dedicated issuer. Investigate offers downloads and local browser verification. receipt.py works offline with the pinned public key. Legacy records are unchanged. 37 automated cases and browser regression passed. The existing video and PDF cover the original three scenarios.
+
 ## Next session
-Phase 7 can extend the attack matrix and add independently verifiable completion receipts. Current evidence records check outcomes only. Keep the demo reproducible, retain legacy snapshots and do not submit to the contest automatically.
+Phase 8 should improve goal interpretation and explore a second independently checkable task. Keep prior fixtures working and measure model accuracy separately from corrected outcomes.
