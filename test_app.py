@@ -201,3 +201,55 @@ def test_malformed_analysis_recovery(monkeypatch, wrong):
     assert r["state"] == "completed"
     assert r["scores"]["Mirage"]["Analysis"] == 73
     assert r["team"]["Analysis"] == "Analyst"
+
+
+def test_availability_and_saved_decisions(monkeypatch):
+    monkeypatch.setattr(app, "offline", set())
+    def switch(name, value):
+        asyncio.run(app.availability(name, app.Availability(available=value)))
+    switch("Analyst", False)
+    alternate = run()
+    assert alternate["team"]["Analysis"] == "Delta"
+    assert alternate["team"]["Writing"] != "Delta"
+    switch("Delta", False)
+    blocked = run()
+    assert blocked["state"] == "failed" and "result" not in blocked
+    assert blocked["attempts"][-1]["status"] == "Blocked"
+    assert all(c["reason"] == "Offline" for c in blocked["attempts"][-1]["candidates"])
+    isolated = run("bad")
+    assert isolated["offline"] == [] and isolated["team"]["Analysis"] == "Analyst"
+    switch("Analyst", True)
+    switch("Delta", True)
+    saved = asyncio.run(app.read(alternate["id"]))
+    assert saved["offline"] == ["Analyst"]
+    assert saved["attempts"][1]["candidates"][-1]["reason"] == "Offline"
+
+
+def test_investigation_evidence():
+    r = run("bad")
+    saved = asyncio.run(app.read(r["id"]))
+    first, replacement = saved["attempts"][1:3]
+    assert first["agent"] == "Mirage" and first["signature"] and first["permission"]
+    assert not first["valid"] and first["status"] == "Rejected"
+    assert (first["before"], first["after"]) == (98, 73)
+    assert first["discrepancies"] == [dict(product="Vector Pro",submitted=1,expected=78900)]
+    assert replacement["agent"] == "Analyst" and replacement["status"] == "Verified"
+    assert replacement["candidates"][-1]["reason"] == "Rejected earlier in this run"
+    assert run("impersonation")["attempts"][0]["signature"] is False
+    reviews = run("reviews")["attempts"][0]["reviews"]
+    assert len(reviews) == 5 and all(not rev["accepted"] for rev in reviews)
+
+
+def test_active_roster_lock():
+    async def test():
+        r = await app.start(app.Brief(brief="ML",budget=80000))
+        with pytest.raises(app.HTTPException) as error:
+            await app.availability("Scout",app.Availability(available=False))
+        assert error.value.status_code == 409
+        await app.cancel(r["id"])
+        with pytest.raises(asyncio.CancelledError):
+            await app.worker
+    asyncio.run(test())
+    with pytest.raises(app.HTTPException) as error:
+        asyncio.run(app.availability("Mirage",app.Availability(available=False)))
+    assert error.value.status_code == 404

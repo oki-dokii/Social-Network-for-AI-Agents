@@ -29,3 +29,6 @@ Idle → running → completed, failed or cancelled. Only running accepts a stop
 
 ## Phase 4 policy checks
 Resolve conflicting goals before opening the run. Discovery excludes workers already assigned to another stage. On successful verification, check equivalent work and the rolling owner limit. Log a withheld reward without suppressing the verified result. Invalid analyst responses always incur the penalty and trigger rediscovery, independent of reward limits. Simulation scores and normal reward reservations are isolated.
+
+## Phase 6 investigation
+Normal run → freeze current availability → filter matching candidates → record every decision → dispatch → check permissions, signature and output → record trust. A rejected analyst stays in the evidence, is removed from the active team and cannot be selected again in that run. With no eligible worker, record the exclusions and stop. Attack simulations always use their own roster.

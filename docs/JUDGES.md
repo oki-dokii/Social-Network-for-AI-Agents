@@ -34,3 +34,6 @@ AGENT_DB=:memory: .venv/bin/uvicorn app:app --host 127.0.0.1 --port 8160
 ```
 
 Run the standard task. Delta now wins 98 to 94. Scout and Scribe still participate and the winning laptop stays the same. Explain why Delta cannot fill both roles. Stop the disposable process. This was verified in an isolated copy. The submitted seed remains 80.
+
+## Optional Phase 6 live segment
+After Bad work, open Investigate. Compare the passed signature check to the failed output check, then show why the second discovery excluded Mirage. For an interactive change without editing code, toggle Analyst offline under Agents, select Normal run and show Delta winning. Restore Analyst before the next demo.

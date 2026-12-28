@@ -33,6 +33,7 @@ for agent, skills in base.items():
         scores.setdefault(agent, {}).setdefault(skill, initial)
 latest = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
 current = json.loads(latest[0]) if latest else None
+offline = set()
 worker = None
 delay = float(os.getenv("STEP_DELAY", "1.1"))
 
@@ -53,6 +54,9 @@ def record(r, message):
             db.execute("INSERT OR REPLACE INTO trust VALUES (1,?)", (json.dumps(scores),))
 
 if current and current["state"] == "running":
+    for item in current.get("attempts", []):
+        if item["status"] == "Assigned":
+            item["status"] = "Interrupted"
     current["state"] = "failed"
     record(current, "Interrupted by server restart.")
 
@@ -68,7 +72,7 @@ def reward_limit(owner, skill, scope):
     db.execute("INSERT INTO rewards VALUES (?,?,?,?)", (owner, skill, scope, now))
 
 
-def credit(r, name, skill, delta, reason):
+def credit(r, name, skill, delta, reason, evidence=None):
     if delta > 0 and r["scenario"] == "normal":
         # record() commits the reservation and the score in the same transaction.
         limit = reward_limit(net.agents[name].owner, skill, r["scope"])
@@ -79,10 +83,14 @@ def credit(r, name, skill, delta, reason):
     old = trust[skill]
     trust[skill] = max(0, min(100, old + delta))
     r.setdefault("credits", []).append(dict(agent=name, skill=skill, before=old, after=trust[skill]))
+    if evidence is not None:
+        evidence.update(before=old, after=trust[skill], detail=reason)
     record(r, f"{reason} · {name} / {skill} trust {old} → {trust[skill]}")
 
 async def execute(r):
     seen, excluded = set(), set()
+    attempts = r["attempts"]
+    attempt = None
     allowed = normal.copy()
     scenario = r["scenario"]
 
@@ -116,28 +124,47 @@ async def execute(r):
         if scenario == "impersonation":
             if accept("Mask", "compare", [], "Analyst"):
                 raise ValueError("Impersonation succeeded")
-            credit(r, "Mask", "Analysis", -40, "Mask claimed Analyst · invalid signature rejected · Analyst 85 → 85")
+            incident = dict(agent="Mask", skill="Identity", status="Rejected",
+                            signature=False, claimed="Analyst")
+            attempts.append(incident)
+            credit(r, "Mask", "Analysis", -40, "Mask claimed Analyst · invalid signature rejected · Analyst 85 → 85", incident)
         elif scenario == "reviews":
             blocked = 0
+            reviews = []
             for i in range(1, 6):
                 alias = f"Alias{i}"
-                if accept(alias, "review", {"target":"Mask","stars":5}) and not net.review_allowed(alias, "Mask", set()):
+                signed = accept(alias, "review", {"target":"Mask","stars":5})
+                allowed_review = signed and net.review_allowed(alias, "Mask", set())
+                reviews.append(dict(agent=alias, signature=signed, accepted=allowed_review))
+                if not allowed_review:
                     blocked += 1
+            attempts.append(dict(skill="Reviews", agent="Mask", reviews=reviews,
+                                 status="Rejected" if blocked == 5 else "Review required",
+                                 before=50, after=r["scores"]["Mask"]["Analysis"],
+                                 detail=f"{blocked}/5 reviews rejected · same owner, no completed task"))
             record(r, f"{blocked}/5 reviews for Mask rejected · same owner, no completed task · Mask 50 → 50")
         elif scenario == "bad":
             allowed.add("Mirage")
 
         for skill, tool in net.TOOLS.items():
             while True:
-                choices = net.discover(skill, r["scores"], allowed, excluded | set(r["team"].values()))
-                if not choices:
-                    raise ValueError(f"No eligible {skill} agent")
-                name = choices[0][0]
+                attempt = net.selection(skill, r["scores"], allowed, excluded,
+                                        r["offline"], r["team"].values())
+                attempts.append(attempt)
+                name = attempt["agent"]
+                if not name:
+                    attempt.update(status="Blocked", detail=f"No eligible {skill} agent")
+                    raise ValueError(attempt["detail"])
+                attempt.update(status="Assigned", tool=tool)
+                choices = [(c["name"], c["score"]) for c in attempt["candidates"] if c["eligible"]]
                 actor = net.agents[name]
                 r["team"][skill] = name
                 record(r, f"{skill} assigned to {name} · highest eligible score · " +
                        ", ".join(f"{n} {s}" for n,s in choices))
                 await asyncio.sleep(delay)
+                attempt["permission"] = tool in {net.TOOLS[s] for s in actor.skills}
+                if not attempt["permission"]:
+                    raise PermissionError(tool)
                 if skill == "Research":
                     brief = r["brief"].lower()
                     explicit = net.explicit_goal(brief) if r["priority"] == "Auto" else r["priority"]
@@ -157,7 +184,8 @@ async def execute(r):
                     rows = actor.call(tool, r["budget"])
                     if not rows:
                         raise ValueError("No laptops within budget. Try ₹54,900 or more.")
-                    ok = accept(name, tool, [priority, rows]) and net.valid(rows, r["budget"])
+                    attempt.update(signature=accept(name, tool, [priority, rows]),
+                                   valid=net.valid(rows, r["budget"]))
                     r["scope"] = json.dumps([priority, sorted(p["name"] for p in rows)])
                     detail = f"{priority} · {len(rows)} affordable models"
                 elif skill == "Analysis":
@@ -169,12 +197,16 @@ async def execute(r):
                     if proposed != metric:
                         record(r, f"Overrode {proposed} · {priority} requires {metric}")
                     comparison = actor.call(tool, (rows, metric))
-                    ok = accept(name, tool, comparison) and net.valid(comparison, r["budget"], metric)
+                    attempt.update(signature=accept(name, tool, comparison),
+                                   valid=net.valid(comparison, r["budget"], metric),
+                                   discrepancies=net.price_evidence(comparison))
                     detail = net.LABEL[metric]
-                    if not ok:
+                    if not (attempt["signature"] and attempt["valid"]):
+                        attempt["status"] = "Rejected"
                         excluded.add(name)
+                        r["team"].pop(skill)
                         credit(r, name, skill, -25,
-                               f"Rejected comparison · {net.rejection_reason(comparison)} · rediscovering")
+                               f"Rejected comparison · {net.rejection_reason(comparison)} · rediscovering", attempt)
                         await asyncio.sleep(delay)
                         continue
                 else:
@@ -185,17 +217,21 @@ async def execute(r):
                         options, "price" if metric == "gpu" else "gpu")
                     facts = (comparison, metric, secondary, r["budget"])
                     report = actor.call(tool, facts)
-                    ok = accept(name, tool, report) and report == net.compose(*facts)
+                    attempt.update(signature=accept(name, tool, report), valid=report == net.compose(*facts))
                     detail = "report ready"
-                if not ok:
+                if not (attempt["signature"] and attempt["valid"]):
+                    attempt["status"] = "Rejected"
                     raise ValueError("Verification failed")
-                credit(r, name, skill, 5, f"Verified · {detail}")
+                attempt["status"] = "Verified"
+                credit(r, name, skill, 5, f"Verified · {detail}", attempt)
                 break
         r.update(state="completed", result=dict(report=report, rows=comparison, priority=priority, metric=metric, secondary=secondary))
         record(r, "Recommendation delivered")
     except asyncio.CancelledError:
         raise
     except Exception as exc:
+        if attempt and attempt.get("status") == "Assigned":
+            attempt.update(status="Failed", detail=str(exc) if isinstance(exc, ValueError) else "Step failed")
         r["state"] = "failed"
         record(r, str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
 
@@ -207,9 +243,26 @@ async def history():
             for run in (json.loads(row[0]) for row in rows)]
 
 
+class Availability(BaseModel):
+    available: bool
+
+
+@app.post("/api/agents/{name}/availability")
+async def availability(name: str, change: Availability):
+    if name not in normal:
+        raise HTTPException(404, "Choose a normal agent.")
+    if current and current["state"] == "running":
+        raise HTTPException(409, "Wait for the current run to finish.")
+    if change.available:
+        offline.discard(name)
+    else:
+        offline.add(name)
+    return {"name": name, "available": name not in offline}
+
+
 @app.get("/api/state")
 async def state():
-    return {"run":current, "agents":[dict(name=n, owner=a.owner, skill=a.skill,
+    return {"run":current, "offline":sorted(offline), "agents":[dict(name=n, owner=a.owner, skill=a.skill,
             skills=scores[n], tools={s: net.TOOLS[s] for s in a.skills},
             tool=net.TOOLS[a.skill], key=net.keys[n].public_bytes_raw().hex(),
             score=scores[n][a.skill], initial=a.initial, simulation=n not in normal) for n,a in net.agents.items()]}
@@ -224,6 +277,7 @@ async def start(data: Brief):
     if data.priority == "Auto" and net.ambiguous(data.brief):
         raise HTTPException(422, "Choose one ranking priority for this mixed or negative brief.")
     current = dict(**data.model_dump(), id=uuid.uuid4().hex, state="running", events=[], team={}, decisions=[],
+                   attempts=[], offline=sorted(offline) if data.scenario == "normal" else [],
                    scores=scores if data.scenario=="normal" else copy.deepcopy(base))
     record(current, "Task opened · " + data.scenario)
     worker = asyncio.create_task(execute(current))
@@ -234,6 +288,9 @@ async def cancel(task_id: str):
     if not current or current["id"] != task_id or current["state"] != "running":
         raise HTTPException(409, "No matching active task")
     worker.cancel()
+    for item in current["attempts"]:
+        if item["status"] == "Assigned":
+            item["status"] = "Cancelled"
     current["state"] = "cancelled"
     record(current, "Stopped by operator")
     return current

@@ -118,12 +118,48 @@ def verify(actor, body, signature, expected, seen):
     seen.add(expected)
     return True
 
+def selection(skill, scores, allowed, excluded=(), offline=(), assigned=()):
+    """Rank all matching profiles in the run's pool and preserve the decision."""
+    candidates = []
+    for name, agent in agents.items():
+        if name not in allowed or skill not in agent.skills:
+            continue
+        trust = scores[name].get(skill, 0)
+        reason = None
+        if name in excluded:
+            reason = "Rejected earlier in this run"
+        elif name in offline:
+            reason = "Offline"
+        elif name in assigned:
+            reason = "Already assigned"
+        elif trust < 30:
+            reason = "Trust below 30"
+        candidates.append(dict(name=name, trust=trust, score=round(60 + .4 * trust, 1),
+                               eligible=reason is None, reason=reason))
+
+    candidates.sort(key=lambda c: (not c["eligible"], -c["score"], c["name"]))
+    winner = next((c for c in candidates if c["eligible"]), None)
+    for candidate in candidates:
+        if candidate is winner:
+            candidate["reason"] = "Selected"
+        elif candidate["eligible"]:
+            candidate["reason"] = ("Alphabetical tie-break" if candidate["score"] == winner["score"]
+                                   else "Lower score")
+    return dict(skill=skill, agent=winner["name"] if winner else None, candidates=candidates)
+
+
 def discover(skill, scores, allowed, excluded):
-    # Exact match and availability contribute 50 and 10 points.
-    choices = [(n, round(60 + 0.4 * scores[n][skill], 1))
-               for n, a in agents.items() if skill in a.skills and n in allowed
-               and n not in excluded and scores[n].get(skill, 0) >= 30]
-    return sorted(choices, key=lambda pair: (-pair[1], pair[0]))
+    return [(c["name"], c["score"]) for c in selection(skill, scores, allowed, excluded)["candidates"]
+            if c["eligible"]]
+
+
+def price_evidence(rows):
+    prices = {item["name"]: item["price"] for item in CATALOG}
+    return [dict(product=row["name"], submitted=row["price"], expected=prices[row["name"]])
+            for row in rows if isinstance(row, dict) and isinstance(row.get("name"), str)
+            and row["name"] in prices and type(row.get("price")) is int
+            and row["price"] != prices[row["name"]]] if isinstance(rows, list) else []
+
 
 def valid(rows, budget, metric=None):
     if not isinstance(rows, list) or any(not isinstance(p, dict) for p in rows):

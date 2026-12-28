@@ -27,3 +27,6 @@ The restart test uses a disposable database in a separate process. It checks sta
 
 ## Release verification
 A clean Git export on macOS with Python 3.12.13 passed all 27 pytest cases using requirements.txt. With Playwright 1.66.1 and Chrome installed separately, check_ui.py passed at 1440 and 390 px. A disposable copy with Delta seeded at 95 selected Delta ahead of Analyst, 98 to 94. The submitted code retains the original seed of 80.
+
+## Phase 6 regression
+30 pytest cases passed. The new cases cover availability, blocked discovery, roster locking, run isolation and saved evidence across all three attacks. Chrome checks cover Delta's reassignment, restored availability, reload, historical review selection and mobile investigation layout. The original video predates this view.

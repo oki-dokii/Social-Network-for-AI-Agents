@@ -24,3 +24,9 @@ File-backed identities persist from first enrollment. Existing runs remain, new 
 
 ## Phase 5 delivery
 Clean source export with Python 3.12.13 passed 27 tests and the optional Chrome suite. Recorded a captioned rules-mode walkthrough, rendered a single A4 page and rehearsed the Delta score change in a disposable copy. See submission/ and docs/JUDGES.md. Finalist demo should use a fresh ledger. Evidence for live Qwen is in docs/AI-LOG.md. No contest entry was submitted.
+
+## Phase 6 delivery
+Availability controls for normal runs, saved candidate decisions and the Investigate dashboard shipped after the initial demo. 30 pytest cases and the expanded desktop/mobile Chrome script passed. The Phase 5 recording remains the baseline walkthrough. The local ZIP should be rebuilt from each release commit.
+
+## Next session
+Phase 7 can extend the attack matrix and add independently verifiable completion receipts. Current evidence records check outcomes only. Keep the demo reproducible, retain legacy snapshots and do not submit to the contest automatically.

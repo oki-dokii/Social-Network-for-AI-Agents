@@ -15,6 +15,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afte
 const pages={
   workspace:['Workspace','Give your agents a laptop brief and follow the handoffs.'],
   directory:['Agent directory','Inspect ownership, permissions and identity. Sandbox agents only participate in attacks.'],
+  investigate:['Trust investigation','Inspect the recorded checks, candidate rankings and trust changes for each handoff.'],
   trust:['Reputation','Network trust excludes attacks. History covers the latest 50 runs.'],
   lab:['Attack lab','Each simulation starts with fresh scores and uses the default ₹80,000 machine learning brief.']
 }
@@ -41,12 +42,75 @@ function avatar(role,shadow=false){
 function navigate(){
   page=Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'workspace'
   const [title,sub]=pages[page]
+  if(page==='investigate'){
+    $('auditRun').value=''
+    renderAudit(current)
+    window.scrollTo(0,0)
+  }
   $('title').textContent=title
   document.title=title+' · AgentTrust'
   $('subtitle').textContent=sub
-  for(const id of ['lab','directory','trust']) $(id).hidden=page!==id
+  for(const id of ['lab','directory','trust','investigate']) $(id).hidden=page!==id
   $('work').hidden=!['workspace','lab'].includes(page)
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+page))
+}
+function renderAudit(r){
+  const audit=$('audit')
+  audit.replaceChildren()
+  $('summary').textContent=r ? [scenarios[r.scenario],r.id.slice(0,8),r.state,r.brief,money(r.budget)].join(' · ') : 'Run a task to collect evidence.'
+  if(!r)return
+  if(!r.attempts){
+    audit.innerHTML='<article><h2>Earlier run</h2><p>This run predates structured verification records. Only the original log is available.</p><ol></ol></article>'
+    timeline(audit.querySelector('ol'),r)
+    return
+  }
+  if(!r.attempts.length)audit.textContent=r.state==='running'?'Waiting for discovery…':'No assignments recorded.'
+  for(const [index,item] of r.attempts.entries()){
+    const card=document.createElement('article')
+    const rejected=['Rejected','Blocked','Failed'].includes(item.status)
+    card.className='attempt'+(rejected?' rejected':'')
+    const next=r.attempts.slice(index+1).find(x=>x.skill===item.skill)
+    const checks=[['Tool access',item.permission],['Signature',item.signature],['Output',item.valid]]
+    card.innerHTML=`<div class="between"><h2>${index+1}. ${item.agent||'No match'} · ${item.skill}</h2><span class="pill">${item.status}</span></div>
+      <div class="checks">${checks.filter(([,v])=>v!=null).map(([k,v])=>`<div><small>${k}</small><b class="${v?'pass':'fail'}">${v?'Passed':'Failed'}</b></div>`).join('')}
+      ${item.before!=null?`<div><small>Trust</small><b>${item.before} → ${item.after}</b></div>`:''}</div>
+      <p class="explanation"></p>`
+    card.querySelector('p').textContent=item.detail||item.tool||item.status
+    for(const diff of item.discrepancies||[]){
+      const row=document.createElement('div')
+      row.className='comparison'
+      row.textContent=diff.product+' · Submitted '+money(diff.submitted)+' · Catalog '+money(diff.expected)
+      card.append(row)
+    }
+    if(next?.agent)card.insertAdjacentHTML('beforeend',`<div class="replacement">Replacement → ${next.agent} · ${next.status}</div>`)
+    if(item.reviews)for(const rev of item.reviews){
+      card.insertAdjacentHTML('beforeend',`<div class="between list">${rev.agent}<small>Signature ${rev.signature?'valid':'invalid'}</small><b>${rev.accepted?'Accepted':'Rejected'}</b></div>`)
+    }
+    if(item.candidates){
+      const list=document.createElement('details')
+      list.open=rejected||!!item.candidates.some(c=>!c.eligible)
+      list.innerHTML=`<summary>Discovery · ${item.candidates.length} matching profiles</summary>
+        <small>Eligible scores use 60 + 0.4 × skill trust. Ties go in alphabetical order.</small>
+        ${item.candidates.map(c=>`<div class="candidate"><b>${c.name}</b><small>Trust ${c.trust}</small><small>${c.eligible?'Score '+c.score:'—'}</small><strong>${c.reason}</strong></div>`).join('')}`
+      card.append(list)
+    }
+    audit.append(card)
+  }
+}
+$('auditRun').onchange=async()=>{
+  const id=$('auditRun').value
+  if(!id)return renderAudit(current)
+  try{
+    const r=await read('/api/tasks/'+id)
+    if($('auditRun').value===id)renderAudit(r)
+  }catch{$('summary').textContent='Could not open the selected run.';$('audit').replaceChildren()}
+}
+function showAvailability(offline,busy){
+  $('availability').innerHTML=agents.filter(a=>!a.simulation).map(a=>{
+    const online=!offline.includes(a.name)
+    return `<button type="button" class="availability" role="switch" aria-checked="${online}" aria-label="${a.name} availability" data-availability="${a.name}" ${busy?'disabled':''}><b>${a.name}</b><span>${online?'Online':'Offline'}</span></button>`
+  }).join('')
+  $('roster').textContent=offline.length?'Offline · '+offline.join(', ')+' →':'Manage availability →'
 }
 function timeline(el,r){
   el.replaceChildren()
@@ -130,7 +194,10 @@ document.addEventListener('click',async e=>{
   const button=e.target.closest('button')
   if(!button)return
   const {agent,role,run,attack}=button.dataset
-  if(agent)showProfile(agents.find(a=>a.name===agent))
+  if(button.dataset.availability){
+    await post('/api/agents/'+button.dataset.availability+'/availability',{available:button.getAttribute('aria-checked')!=='true'})
+    $('availability').querySelector('[data-availability="'+button.dataset.availability+'"]')?.focus({preventScroll:true})
+  }else if(agent)showProfile(agents.find(a=>a.name===agent))
   else if(role){
     $('body').innerHTML='<h2>'+role+' candidates</h2>'+agents.filter(a=>role in a.skills&&!a.simulation).map(profile).join('')
     $('detail').showModal()
@@ -159,7 +226,7 @@ async function refresh(){
     $('connection').textContent='Local network'
     $('connection').className='online'
     const r=data.run
-    const key=r?.id+'-'+r?.events.length+'-'+data.agents[0].key
+    const key=r?.id+'-'+r?.events.length+'-'+data.agents[0].key+'-'+(data.offline||[]).join(',')
     if(key===version)return
     const history=await read('/api/history')
     if(seq!==sequence)return
@@ -175,6 +242,12 @@ async function refresh(){
     $('profiles').innerHTML=agents.map(profile).join('')
     const busy=r?.state==='running'
     $('stop').hidden=!busy
+    showAvailability(data.offline||[],busy)
+    $('inspect').hidden=!r
+    const selected=$('auditRun').value
+    $('auditRun').innerHTML='<option value="">Latest run</option>'+history.slice(1).map(x=>`<option value="${x.id}">${scenarios[x.scenario]} · ${x.id.slice(0,8)} · ${x.state}</option>`).join('')
+    $('auditRun').value=history.slice(1).some(x=>x.id===selected)?selected:''
+    if(page==='investigate'&&!$('auditRun').value)renderAudit(r)
     document.querySelectorAll('textarea,input,select,#run,[data-attack]').forEach(el=>el.disabled=busy)
     network(r)
     historyViews()

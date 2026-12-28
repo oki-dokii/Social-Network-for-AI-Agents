@@ -10,6 +10,7 @@
 <nav>
 <a href="#workspace" data-icon="grid">Workspace</a>
 <a href="#directory" data-icon="users">Agents</a>
+<a href="#investigate" data-icon="nodes">Investigate</a>
 <a href="#trust" data-icon="chart">Reputation</a>
 <a href="#lab" data-icon="shield">Attack lab</a>
 </nav>
@@ -32,16 +33,21 @@
 <label for="scenario">Scenario</label><select id="scenario"><option value="normal">Normal run</option><option value="impersonation">Impersonation</option><option value="reviews">Fake reviews</option><option value="bad">Bad work</option></select>
 <label class="toggle"><input type="checkbox" id="model"> Use local Qwen</label>
 <small id="hint">Rules mode · No model required</small>
+<a href="#directory" id="roster" class="inspect">Manage availability →</a>
 <button class="primary" id="run" data-icon="play">Run task</button></form>
 <article class="recent"><h2 data-icon="history">Recent runs</h2><div id="recent"></div></article>
 </div>
 <div>
 <article class="network"><h2 data-icon="nodes">Agent network <span id="state" role="status"></span></h2>
-<div id="map"></div><div id="result"></div></article>
+<div id="map"></div><div id="result"></div><a class="inspect" href="#investigate" id="inspect" hidden>Investigate this run →</a></article>
 <article><h2 data-icon="pulse">Decision timeline <small id="mode"></small></h2>
 <div id="evidence"></div><ol id="events"></ol></article>
 </div></div></section>
-<section id="directory" hidden><div id="profiles"></div></section>
+<section id="investigate" hidden>
+<article><label for="auditRun">Inspect run</label><select id="auditRun"></select><div id="summary"></div></article>
+<div id="audit"></div></section>
+<section id="directory" hidden>
+<article><h2>Availability for normal runs</h2><p>Switch agents offline to test discovery. Changes last until the server restarts. Attack simulations always use the full roster.</p><div id="availability"></div></article><div id="profiles"></div></section>
 <section id="trust" hidden><div id="analytics"></div></section>
 </main>
 <dialog id="detail"><button class="close" aria-label="Close" onclick="this.parentNode.close()">×</button><div id="body"></div></dialog>

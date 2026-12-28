@@ -67,3 +67,11 @@ For low-memory machines the adapter requests four CPU threads, a 1,024-token con
 - File-backed runs now keep private demo keys in a sibling directory named after the database with the suffix .agentkeys. Keep both private and outside the static directory. Back them up together. A missing or mismatched pinned key prevents startup. Restore the matching backup or use a fresh AGENT_DB for an independent demo. In-memory tests generate ephemeral keys.
 
 Existing databases retain runs and scores. The first upgraded launch enrolls new persistent identities because earlier keys lived only in memory. New reward accounting starts at upgrade. Earlier work is not retroactively counted.
+
+## Investigate a decision
+1. In **Attack lab**, run Bad work, then choose **Investigate this run**. Mirage passed the tool and signature checks. Its submitted price failed catalog verification. Inspect the replacement and open Discovery to compare both rankings.
+2. In **Agents**, take Analyst offline. Start a **Normal run** from Workspace. Delta handles analysis. Inspect why Analyst was skipped. Take Delta offline too and repeat to see the task stop with no eligible analyst.
+3. Switch both agents back online. Availability is shared across local tabs, locked during execution and reset on server restart. Attack simulations ignore these settings.
+4. In **Investigate**, select a previous run. The evidence reflects that run's roster and scores. Older runs without structured evidence show their original timeline.
+
+The captioned recording shows the original Phase 5 workflow. The investigation and availability controls are available in the current app.

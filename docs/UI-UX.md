@@ -19,3 +19,6 @@ Agents includes current public keys, network trust and recent credits. Reputatio
 
 ## Phase 4 controls
 Ranking priority defaults to automatic detection. Mixed or negative keywords prompt the operator to choose a criterion before running. Withheld credits appear above the timeline, with individual reasons in the log. Each skill has its own score and history. Profiles show the currently pinned key for file-backed deployments.
+
+## Phase 6 controls
+Agents includes keyboard-accessible availability switches. Workspace links to availability and the latest investigation. Investigate supports up to 50 recent runs. Each handoff shows the observed tool, signature and output checks alongside trust changes. Expand Discovery for the roster, ranking and exclusions. Rejected attempts retain their original scores after recovery. Legacy snapshots show only their timeline.

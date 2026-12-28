@@ -22,3 +22,6 @@ Codex implemented identity persistence, reward accounting and the priority selec
 
 ## Phase 5
 Codex prepared the judge walkthrough, one-page summary and test setup. Chrome recorded a real local rules-mode session with explanatory captions and focus outlines. The recording uses fictional fixtures and an in-memory ledger. A separate copy tested the live seed change. No model inference is depicted in the recording.
+
+## Phase 6
+Codex added discovery explanations, operator availability controls and a saved investigation view. The review found the original network map replaced the failed analyst, leaving the rejection visible only in event text. Structured attempts now retain the failure and successful replacement. Older timelines were kept intact without inferring missing checks.
