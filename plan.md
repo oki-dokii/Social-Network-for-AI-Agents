@@ -31,5 +31,8 @@ Availability controls for normal runs, saved candidate decisions and the Investi
 ## Phase 7 delivery
 Seven isolated simulations, one-click sequence, observed verdicts and completion totals. New completed tasks carry signed receipts from a persistent dedicated issuer. Investigate offers downloads and local browser verification. receipt.py works offline with the pinned public key. Legacy records are unchanged. 37 automated cases and browser regression passed. The existing video and PDF cover the original three scenarios.
 
+## Phase 8 delivery
+Two bounded workflows share ranking, permissions, rejection handling, trust and receipts. Inventory inserts an independent audit only for a verified mismatch. The app accepts explicit ordered preferences. Local Qwen scored 3/3 raw goals and 3/3 raw ranking fields on the three original laptop examples. 46 pytest cases passed. Desktop and mobile browser checks covered both plans. The original recording and PDF describe the baseline laptop demonstration.
+
 ## Next session
-Phase 8 should improve goal interpretation and explore a second independently checkable task. Keep prior fixtures working and measure model accuracy separately from corrected outcomes.
+Phase 9 can prepare a deployment-ready isolated demo and refresh the video and submission summary. The current server remains local, single-operator and unauthenticated. Do not expose it directly or submit the entry automatically.

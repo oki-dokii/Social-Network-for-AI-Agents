@@ -28,3 +28,6 @@ Codex added discovery explanations, operator availability controls and a saved i
 
 ## Phase 7
 Codex implemented the seven-scenario lab and two receipt verification paths. Review distinguished rejecting a submission from completing recovery. These are counted separately. A negative control in pytest substitutes correct work for the faulty fixture to check that an unblocked scenario is counted as missed. Receipt verification uses a trusted key provided separately from the receipt.
+
+## Phase 8
+Codex extended the app to reconcile a fictional warehouse ledger. Qwen's revised goal prompt requires a cue found in the brief. The first integrated rerun got three priorities right but proposed GPU memory for travel. The final version also asks the ranking agent to identify a cue in its normalized goal. The original three laptop briefs then yielded 3/3 raw priorities, 3/3 applied priorities and 3/3 proposed fields, with no fallback. These are repeated development examples, not a held-out accuracy estimate. Inventory uses deterministic arithmetic and a conditional auditor. No model change or retraining occurred.

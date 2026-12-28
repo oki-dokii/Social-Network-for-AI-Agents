@@ -111,6 +111,24 @@ def exercise(page):
     expect(page.locator('#counts-subtle')).to_contain_text('1 of 1 blocked')
     page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path="/tmp/at7-desktop.png")
+    page.click('a[href="#workspace"]')
+    page.select_option("#workflow","inventory")
+    page.click("#run")
+    expect(page.locator("#result")).to_contain_text("Recount Keyboards, Docks", timeout=10000)
+    expect(page.locator("#plan")).to_contain_text("Audit")
+    page.reload()
+    expect(page.locator("#map .node")).to_have_count(4)
+    page.screenshot(path="/tmp/at8-desktop.png")
+    page.set_viewport_size({"width":390,"height":844})
+    assert page.evaluate("document.body.scrollWidth") == 390
+    page.fill("#keyboards","40")
+    page.fill("#docks","12")
+    page.click("#run")
+    expect(page.locator("#result")).to_contain_text("No recount needed",timeout=10000)
+    expect(page.locator("#map .node")).to_have_count(3)
+    page.click("#inspect")
+    expect(page.locator("#receipt")).to_be_visible()
+    expect(page.locator("#summary")).to_contain_text("Inventory")
 
 
 if __name__ == "__main__":

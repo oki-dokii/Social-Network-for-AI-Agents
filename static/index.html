@@ -30,21 +30,31 @@
 <div class="columns">
 <div>
 <form id="task"><h2 data-icon="plus">New task</h2>
-<label for="brief">Laptop use</label><textarea id="brief" maxlength="300" required>Training machine learning models</textarea>
+<label for="workflow">Task type</label>
+<select id="workflow"><option value="laptop">Laptop recommendation</option><option value="inventory">Inventory reconciliation</option></select>
+<div id="stockForm" hidden>
+<p>Enter the physical counts for the fictional warehouse. An independent auditor joins if any count differs.</p>
+<label for="keyboards">Keyboards</label><input type="number" id="keyboards" min="0" max="10000" value="38" required>
+<label for="monitors">Monitors</label><input type="number" id="monitors" min="0" max="10000" value="18" required>
+<label for="docks">Docks</label><input type="number" id="docks" min="0" max="10000" value="13" required>
+<details><summary>View stock ledger</summary><small>Opening + received − issued</small>
+<p>Keyboards · 36 + 12 − 8<br>Monitors · 20 + 5 − 7<br>Docks · 14 + 4 − 6</p></details>
+<small>Rules mode · No inventory changes</small></div>
+<div id="laptopForm"><label for="brief">Laptop use</label><textarea id="brief" maxlength="300" required>Training machine learning models</textarea>
 <label for="priority">Ranking priority</label>
 <select id="priority"><option value="Auto">Detect from brief</option><option value="ML">Most GPU memory</option><option value="Travel">Lowest weight</option><option value="Value">Lowest price</option></select>
 <small id="priorityHint">Choose a priority to override detection.</small>
 <label for="budget">Budget limit</label><div class="input"><b>₹</b><input id="budget" type="number" min="1" max="10000000" required value="80000"></div>
 <label for="scenario">Scenario</label><select id="scenario"><option value="normal">Normal run</option><option value="impersonation">Impersonation</option><option value="reviews">Fake reviews</option><option value="bad">Bad work</option></select>
 <label class="toggle"><input type="checkbox" id="model"> Use local Qwen</label>
-<small id="hint">Rules mode · No model required</small>
+<small id="hint">Rules mode · No model required</small></div>
 <a href="#directory" id="roster" class="inspect">Manage availability →</a>
 <button class="primary" id="run" data-icon="play">Run task</button></form>
 <article class="recent"><h2 data-icon="history">Recent runs</h2><div id="recent"></div></article>
 </div>
 <div>
 <article class="network"><h2 data-icon="nodes">Agent network <span id="state" role="status"></span></h2>
-<div id="map"></div><div id="result"></div><a class="inspect" href="#investigate" id="inspect" hidden>Investigate this run →</a></article>
+<div id="plan"></div><div id="map"></div><div id="result"></div><a class="inspect" href="#investigate" id="inspect" hidden>Investigate this run →</a></article>
 <article><h2 data-icon="pulse">Decision timeline <small id="mode"></small></h2>
 <div id="evidence"></div><ol id="events"></ol></article>
 </div></div></section>

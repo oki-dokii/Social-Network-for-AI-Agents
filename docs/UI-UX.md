@@ -25,3 +25,6 @@ Agents includes keyboard-accessible availability switches. Workspace links to av
 
 ## Phase 7 operator controls
 Attack lab shows a seven-case sequence, per-case totals and counts for tested, blocked, missed and completed after rejection. Stop task cancels the sequence. Investigate offers signed downloads for newly completed runs. Its file checker runs locally through browser Web Crypto. Python verification is available on machines without browser Ed25519 support.
+
+## Phase 8
+The task selector switches between a laptop brief and three physical stock counts. The ledger disclosure explains expected values. The run plan displays the actual ordered roles and expands if a discrepancy requires audit. Results show signed count differences per product. Laptop results show proposed and applied goals separately.

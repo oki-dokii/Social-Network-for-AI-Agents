@@ -40,3 +40,6 @@ After Bad work, open Investigate. Compare the passed signature check to the fail
 
 ## Phase 7 extension
 Run Price drift to show that even a ₹1 error matters. Inspect the rejected ₹78,899 quote against ₹78,900. Download the receipt and verify it locally using the saved issuer key. Explain the distinction between a verified completion and the rejected work recorded inside it. The seven-test suite is optional during the live call.
+
+## Show adaptive planning
+Choose Inventory reconciliation, leave counts at 38, 18 and 13, then watch Audit join the team. Explain that a worker cannot verify its own comparison. Repeat with 40, 18 and 12 and show the shorter three-agent plan. No physical stock is changed. This is a deterministic second domain that uses the same agent registry, trust ledger and receipt issuer.

@@ -118,3 +118,13 @@ code{overflow-wrap:anywhere;display:block;padding:12px;background:#f4f6f4;margin
 .verify button{background:var(--green);color:white;padding:9px 16px;border-radius:8px;margin-top:12px}
 #verdict{overflow-wrap:anywhere}
 @media(max-width:690px){#metrics{grid-template-columns:1fr 1fr}.labpanel .primary{font-size:12px}}
+#stockForm input{width:100%;padding:9px 12px;border-radius:8px;border:1px solid #ccd6cf}
+#stockForm details{margin:14px 0}
+#stockForm summary{color:var(--green);font-weight:600;cursor:pointer}
+#plan{padding:0 22px 14px;color:var(--muted);font-size:13px}
+#result table{width:100%;border-collapse:collapse;margin-top:12px;text-align:right}
+#result th,#result td{padding:9px 3px;border-top:1px solid var(--line)}
+#result th:first-child,#result td:first-child{text-align:left}
+#map.four .link{width:6%}
+#map.four .node{width:20%}
+@media(max-width:950px){#map.four{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:15px}#map.four .link{display:none}#map.four .node{width:100%}}

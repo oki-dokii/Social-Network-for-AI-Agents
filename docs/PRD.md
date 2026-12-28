@@ -18,3 +18,6 @@ One local operator, one active run, fictional data, no transactions or public in
 
 ## Differentiator
 Skill-specific scores follow the idea of professional endorsements. A poor comparison should only lower analysis trust. Recovery demonstrates the effect immediately. No universal social feed, payments, web search, distributed ownership verification or arbitrary code from third parties in this release.
+
+## Phase 8 extension
+An operator can compare three fictional counts with a stock ledger. A matching ledger requires three workers. A discrepancy requires a fourth, distinct auditor. The system must stop without a completed report if that auditor is unavailable. The final report names items needing a recount, preserves signed evidence and makes no adjustments to physical or recorded stock.

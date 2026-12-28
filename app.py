@@ -5,7 +5,7 @@ import os
 import sqlite3
 import uuid
 import time
-from typing import Literal
+from typing import Literal, Annotated
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from types import SimpleNamespace
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import receipt
+import workflows
 import network as net
 from identity import load_keys
 
@@ -45,7 +46,10 @@ delay = float(os.getenv("STEP_DELAY", "1.1"))
 
 class Brief(BaseModel):
     brief: str = Field(min_length=1, max_length=300)
-    budget: int = Field(gt=0, le=10000000)
+    workflow: Literal["laptop", "inventory"] = "laptop"
+    counts: list[Annotated[int, Field(strict=True, ge=0, le=10000)]] | None = Field(
+        default=None, min_length=3, max_length=3)
+    budget: int | None = Field(default=None, gt=0, le=10000000)
     scenario: Literal["normal","impersonation","reviews","bad","omit","reverse","duplicate","subtle"] = "normal"
     model: bool = False
     priority: Literal["Auto", "Travel", "Value", "ML"] = "Auto"
@@ -159,7 +163,10 @@ async def execute(r):
         elif scenario in {"bad", "omit", "reverse", "duplicate", "subtle"}:
             allowed.add("Mirage")
 
-        for skill, tool in net.TOOLS.items():
+        stock = workflows.StockRun(r["counts"]) if r["workflow"] == "inventory" else None
+        # A verified reconciliation may insert an Audit before the pending Summary.
+        for skill in r["plan"]:
+            tool = net.TOOLS[skill]
             while True:
                 attempt = net.selection(skill, r["scores"], allowed, excluded,
                                         r["offline"], r["team"].values())
@@ -178,19 +185,28 @@ async def execute(r):
                 attempt["permission"] = tool in {net.TOOLS[s] for s in actor.skills}
                 if not attempt["permission"]:
                     raise PermissionError(tool)
-                if skill == "Research":
+                if stock:
+                    output = actor.call(tool, stock.inputs(skill))
+                    attempt.update(signature=accept(name, tool, output), valid=stock.check(skill, output))
+                    if not (attempt["signature"] and attempt["valid"]):
+                        attempt["status"] = "Rejected"
+                        excluded.add(name)
+                        r["team"].pop(skill)
+                        credit(r, name, skill, -25, "Rejected stock result · rediscovering", attempt)
+                        await asyncio.sleep(delay)
+                        continue
+                    detail = stock.apply(skill, output, r)
+                elif skill == "Research":
                     brief = r["brief"].lower()
                     explicit = net.explicit_goal(brief) if r["priority"] == "Auto" else r["priority"]
                     if r["priority"] != "Auto":
                         record(r, f"Operator selected {explicit}")
                     default = explicit or "ML"
-                    priority = await decide(
-                        'Classify laptop use as Travel, ML or Value.\n'
-                        'Request: I need something inexpensive.\nAnswer: "Value"\n'
-                        'Request: running neural networks.\nAnswer: "ML"\n'
-                        'Request: bringing it to work by bus.\nAnswer: "Travel"\n'
-                        f'Request: {brief}',
-                        ["Travel", "Value", "ML"], default)
+                    priority = await decide(r["brief"], ["Travel", "Value", "ML"], default)
+                    r["intent"] = dict(proposed=priority, applied=explicit or priority,
+                                       source=r["decisions"][-1]["source"],
+                                       basis="Operator choice" if r["priority"] != "Auto" else
+                                       "Brief keywords" if explicit else r["decisions"][-1]["source"])
                     if explicit and priority != explicit:
                         record(r, f"Overrode {priority} · applied priority is {explicit}")
                         priority = explicit
@@ -203,10 +219,9 @@ async def execute(r):
                     detail = f"{priority} · {len(rows)} affordable models"
                 elif skill == "Analysis":
                     metric = net.POLICY[priority]
-                    proposed = await decide('Match laptop needs to specifications.\n'
-                                            'Value\nAnswer: "price"\nTravel\nAnswer: "grams"\nML\nAnswer: "gpu"\n'
-                                            + priority,
-                                            list(net.LABEL), metric)
+                    goal = {"Travel":"carry the lightest laptop", "ML":"train neural networks",
+                            "Value":"minimize the purchase cost"}[priority]
+                    proposed = await decide(goal, list(net.LABEL), metric)
                     if proposed != metric:
                         record(r, f"Overrode {proposed} · {priority} requires {metric}")
                     if name == "Mirage" and scenario == "reverse" and len(rows) < 2:
@@ -242,8 +257,10 @@ async def execute(r):
                 attempt["status"] = "Verified"
                 credit(r, name, skill, 5, f"Verified · {detail}", attempt)
                 break
-        r.update(state="completed", result=dict(report=report, rows=comparison, priority=priority, metric=metric, secondary=secondary))
-        record(r, "Recommendation delivered")
+        result = stock.result if stock else dict(report=report, rows=comparison, priority=priority,
+                                                metric=metric, secondary=secondary)
+        r.update(state="completed", result=result)
+        record(r, "Stock report delivered" if stock else "Recommendation delivered")
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -272,7 +289,7 @@ async def download_receipt(task_id: str):
 async def history():
     """Latest 50 snapshots, newest first. Earlier snapshots lack credit details."""
     rows = db.execute("SELECT snapshot FROM runs ORDER BY rowid DESC LIMIT 50")
-    return [{key: run.get(key) for key in ("id", "scenario", "state", "scores", "credits", "team", "defence")}
+    return [{key: run.get(key) for key in ("id", "workflow", "scenario", "state", "scores", "credits", "team", "defence")}
             for run in (json.loads(row[0]) for row in rows)]
 
 
@@ -305,14 +322,22 @@ async def start(data: Brief):
     global current, worker
     if current and current["state"] == "running":
         raise HTTPException(409, "Task already running")
+    if data.workflow == "inventory":
+        if data.counts is None or data.scenario != "normal" or data.model or data.priority != "Auto" or data.budget is not None:
+            raise HTTPException(422, "Inventory requires three counts in normal rules mode without laptop settings.")
+    elif data.budget is None or data.counts is not None:
+        raise HTTPException(422, "Laptop tasks require a budget and no stock counts.")
     if not data.brief.strip():
-        raise HTTPException(422, "Enter a laptop use.")
-    if data.priority == "Auto" and net.ambiguous(data.brief):
+        raise HTTPException(422, "Enter a task brief.")
+    if data.workflow == "laptop" and data.priority == "Auto" and net.ambiguous(data.brief):
         raise HTTPException(422, "Choose one ranking priority for this mixed or negative brief.")
     current = dict(**data.model_dump(), id=uuid.uuid4().hex, state="running", events=[], team={}, decisions=[],
                    attempts=[], offline=sorted(offline) if data.scenario == "normal" else [],
                    scores=scores if data.scenario=="normal" else copy.deepcopy(base))
-    record(current, "Task opened · " + data.scenario)
+    current["plan"] = workflows.plan(data.workflow)
+    if data.workflow == "inventory":
+        current["scope"] = json.dumps(["stock-v1", data.counts])
+    record(current, "Task opened · " + data.scenario + " · " + " → ".join(current["plan"]))
     worker = asyncio.create_task(execute(current))
     return current
 

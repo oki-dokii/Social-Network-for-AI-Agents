@@ -1,5 +1,5 @@
 # AgentTrust
-A local collaboration network for Dumroo problem 2. Give Scout a laptop brief and budget, watch specialists compete on skill trust and see the verifier replace an agent that invents a price. All inventory and identities are fictional.
+A local collaboration network for Dumroo problem 2. Choose a laptop or reconcile warehouse counts. Watch the network replace an analyst who invents a price or recruit an auditor when counts disagree. All inventory and identities are fictional.
 
 [Watch the captioned demo](submission/AgentTrust-demo.mp4) · [Read the one-page summary](submission/AgentTrust.pdf) · [Judge walkthrough](docs/JUDGES.md)
 
@@ -88,3 +88,22 @@ In **Investigate → Verify a receipt locally**, select the downloaded JSON and 
 ```
 
 Substitute the actual downloaded filename. Exit status 0 indicates a valid signed completion. A failed check returns status 1. A valid signature authenticates what this local issuer recorded. It cannot establish the accuracy of the model, independence of the operator, or real-world truth of the fictional data. Legacy, failed and cancelled runs have no downloadable completion receipt.
+
+## Inventory reconciliation
+In **Workspace → Task type**, select **Inventory reconciliation**. The fictional warehouse has 40 keyboards, 18 monitors and 12 docks on its books. Try these physical counts in that order.
+
+| Counts | Expected behavior |
+|---|---|
+| 38, 18, 13 | Two keyboards short, one dock over. An independent agent checks the discrepancies before the summary. |
+| 40, 18, 12 | Everything balances. Intake, reconciliation and summary suffice. |
+
+Intake matches products to the ledger. Reconciliation computes opening stock plus receipts minus issues. The verifier calculates expected balances from the original records. Only a verified mismatch adds an Audit step. The worker handling reconciliation cannot audit its own output. If no independent auditor is available, the task stops. The report recommends a physical recount and never changes stock. This workflow uses local rules, normal trust, the same discovery and signing services, and a separate skill score per role. The seven Attack lab fixtures remain laptop-specific.
+
+Example request to POST /api/tasks:
+
+```json
+{"workflow":"inventory","brief":"Reconcile warehouse counts","counts":[38,18,13]}
+```
+
+## Laptop preference interpretation
+Try “I prefer portability over GPU power”. A single stated preference takes precedence. A mixed brief without clear ordering, or a recognized goal with negation, prompts for a manual choice. For live Qwen, the classifier must return a cue present in the input and choose among controlled attributes. The report shows the proposed goal and the applied decision. This is a limited set of preferences and a small model smoke test.

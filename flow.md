@@ -35,3 +35,18 @@ Normal run → freeze current availability → filter matching candidates → re
 
 ## Phase 7 completion
 The challenge records a verdict when evaluated. The task may subsequently recover, fail or be cancelled. Only successful completion issues a receipt. The issuer signs the completed snapshot before the SQLite transaction commits. The verifier checks the signature against an independently saved issuer public key and checks the payload format and completion state.
+
+## Phase 8 · stock reconciliation
+```mermaid
+flowchart LR
+    A[Physical counts] --> B[Intake]
+    B --> C[Reconcile ledger]
+    C --> D{Verified difference?}
+    D -->|Yes| E[Discover independent auditor]
+    D -->|No| F[Summary]
+    E -->|No eligible agent| G[Stop and record exclusion]
+    E -->|Verified| F
+    F --> H[Signed report]
+```
+
+A rejected output is excluded and the same stage is offered to another eligible worker. No stock adjustments are performed.

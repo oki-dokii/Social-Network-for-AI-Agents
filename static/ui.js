@@ -13,7 +13,7 @@ const icons = {
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',
   `<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="${icons[el.dataset.icon]}"/></svg>`))
 const pages={
-  workspace:['Workspace','Give your agents a laptop brief and follow the handoffs.'],
+  workspace:['Workspace','Choose a task and follow the team as it builds and verifies a result.'],
   directory:['Agent directory','Inspect ownership, permissions and identity. Sandbox agents only participate in attacks.'],
   investigate:['Trust investigation','Inspect the recorded checks, candidate rankings and trust changes for each handoff.'],
   trust:['Reputation','Network trust excludes attacks. History covers the latest 50 runs.'],
@@ -30,9 +30,23 @@ const attacks={
   subtle:'The winning price is understated by just ₹1.'
 }
 const roles=['Research','Analysis','Writing']
+const counts=['keyboards','monitors','docks']
+const stock=r=>r?.workflow==='inventory'
+const runName=r=>stock(r)?'Inventory':scenarios[r.scenario]
+const context=r=>stock(r)?r.counts.join(' / ')+' counted':money(r.budget)
+function showWorkflow(){
+  const inventory=$('workflow').value==='inventory'
+  $('stockForm').hidden=!inventory
+  $('laptopForm').hidden=inventory
+  for(const group of ['stockForm','laptopForm']){
+    $(group).querySelectorAll('input,textarea,select').forEach(el=>el.disabled=$(group).hidden||current?.state==='running'||suiteActive)
+  }
+  if(!current)network(null)
+}
+$('workflow').onchange=showWorkflow
 let agents=[], runs=[], current, version, page, pending=false
 function avatar(role,shadow=false){
-  const i=roles.indexOf(role)
+  const i=({Intake:0,Reconcile:1,Audit:0,Summary:2})[role]??roles.indexOf(role)
   const [ink,light]=shadow?['#973e2e','#ffb294']:[['#125b47','#a2e3be'],['#424597','#c0bcff'],['#864b17','#ffd28d']][i]
   const eyes=['<circle cx="29" cy="37" r="5"/><circle cx="51" cy="37" r="5"/>','<path d="M27 32v10m26-10v10" stroke-width="6" stroke-linecap="round"/>','<path d="M24 39q6-11 12 0m8 0q6-11 12 0" fill="none" stroke-width="4" stroke-linecap="round"/>'][i]
   return `<svg class="bot" viewBox="0 0 80 74" aria-hidden="true">
@@ -63,7 +77,7 @@ function renderAudit(r){
   audit.replaceChildren()
   $('receipt').hidden=!r?.has_receipt
   if(r?.has_receipt)$('saveReceipt').href='/api/tasks/'+r.id+'/receipt'
-  $('summary').textContent=r ? [scenarios[r.scenario],r.id.slice(0,8),r.state,r.brief,money(r.budget)].join(' · ') : 'Run a task to collect evidence.'
+  $('summary').textContent=r ? [runName(r),r.id.slice(0,8),r.state,r.brief,context(r)].join(' · ') : 'Run a task to collect evidence.'
   if(!r)return
   if(!r.attempts){
     audit.innerHTML='<article><h2>Earlier run</h2><p>This run predates structured verification records. Only the original log is available.</p><ol></ol></article>'
@@ -134,10 +148,13 @@ function network(r){
   const running=r?.state==='running'
   $('state').className='pill '+(r?.state||'')
   $('state').textContent=r?.state||'Ready'
-  $('map').innerHTML=roles.map((role,i)=>{
+  const steps=r?.plan||(r||$('workflow').value==='laptop'?roles:['Intake','Reconcile','Summary'])
+  $('plan').textContent=(r?'Run plan · ':'Initial plan · ')+steps.join(' → ')
+  $('map').classList.toggle('four',steps.length===4)
+  $('map').innerHTML=steps.map((role,i)=>{
     const name=r?.team[role]
     const candidate=agents.find(a=>a.name===name)
-    const stage=!name?'':r.state==='completed'||r.team[roles[i+1]]?'done':running?'live':''
+    const stage=!name?'':r.state==='completed'||r.team[steps[i+1]]?'done':running?'live':''
     return (i?`<div class="link ${stage}"></div>`:'')+
       `<button class="node ${stage}" data-agent="${name||''}" data-role="${role}">
        ${avatar(role,candidate?.simulation)}<b>${name||role}</b><small>${name?role+' · '+r.scores[name][role]:'Candidates'}</small></button>`
@@ -145,11 +162,21 @@ function network(r){
   const out=r?.result
   const waiting=running&&r.events.at(-1).includes('waiting for local')
   const div=$('result')
-  if(out){
+  if(out&&stock(r)){
+    div.innerHTML=`<h3>${out.flagged.length?'Independent audit completed':'Counts reconciled'}</h3><p></p>
+      <table><thead><tr><th>Product</th><th>Expected</th><th>Counted</th><th>Gap</th></tr></thead><tbody>
+      ${out.rows.map(row=>`<tr><td>${row.name}</td><td>${row.expected}</td><td>${row.counted}</td><td class="${row.variance?'fail':'pass'}">${row.variance>0?'+':''}${row.variance}</td></tr>`).join('')}</tbody></table>`
+    div.querySelector('p').textContent=out.report
+  }else if(out){
     div.innerHTML=`<div class="between"><h3>${out.rows[0].name}</h3><h3>${money(out.rows[0].price)}</h3></div><p></p>
       <details><summary>Compare laptops (${out.rows.length})</summary>${out.rows.map(p=>`<div class="between list">${p.name} · ${p.gpu} GB GPU · ${p.ram} GB RAM · ${p.grams} g <b>${money(p.price)}</b></div>`).join('')}</details>`
     div.querySelector('p').textContent=out.report
   }else div.textContent=({failed:r?.events.at(-1),cancelled:'Stopped by operator. Earlier decisions are preserved.',running:waiting?r.events.at(-1)+'…':'Selecting and verifying collaborators…'})[r?.state]||'Select a role to inspect candidates. Agents are assigned when you run a task.'
+  if(r?.intent&&out){
+    const note=document.createElement('p')
+    note.textContent=r.intent.source+' proposed '+r.intent.proposed+' · Applied '+r.intent.applied+' · '+r.intent.basis
+    div.append(note)
+  }
   const calls=r?.decisions?.filter(d=>d.source==='Qwen').length
   $('mode').textContent=r?.fallback?'Rules fallback':waiting?'Qwen working':calls?'Qwen · '+calls:r?.model?'Qwen requested':'Rules'
   const blocked=r?.events.filter(e=>e.includes('Credit withheld'))||[]
@@ -163,7 +190,7 @@ function profile(a){
     ${Object.entries(a.skills).map(([role,score])=>`<div class="between">${role}<b>${score} / 100</b></div><meter aria-label="${role} trust" value="${score}" max="100"></meter>`).join('')}</button>`
 }
 function historyViews(){
-  $('recent').innerHTML=runs.slice(0,4).map(r=>`<button class="list" data-run="${r.id}">${scenarios[r.scenario]} <small>${r.state} ↗</small></button>`).join('')||'<p>No runs yet.</p>'
+  $('recent').innerHTML=runs.slice(0,4).map(r=>`<button class="list" data-run="${r.id}">${runName(r)} <small>${r.state} ↗</small></button>`).join('')||'<p>No runs yet.</p>'
   const normal=runs.filter(r=>r.scenario==='normal').reverse()
   const team=agents.filter(a=>!a.simulation).flatMap(a=>
     Object.entries(a.skills).map(([skill,score])=>({...a,skill,score})))
@@ -176,7 +203,7 @@ function historyViews(){
       const points=values.map((v,i)=>[i*150/Math.max(1,values.length-1),36-v*.32])
       const chart=values.length?`<svg class="spark" viewBox="0 0 150 40" role="img" aria-label="Trust scores ${values.join(', ')}"><polyline points="${points.join(' ')}" stroke="#198362" stroke-width="2" fill="none"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.5" fill="#198362"/>`).join('')}</svg>`:'<small>No runs yet</small>'
       return `<button data-agent="${a.name}" class="list"><div>${a.name}<br><small>${a.skill}</small></div>${chart}<b>${a.score} / 100 ↗</b></button>`
-    }).join('')+'</article><article><h2>Run history</h2>'+runs.map(r=>`<button class="list" data-run="${r.id}">${scenarios[r.scenario]} · ${r.id.slice(0,6)}<small>${r.state} ↗</small></button>`).join('')+'</article>'
+    }).join('')+'</article><article><h2>Run history</h2>'+runs.map(r=>`<button class="list" data-run="${r.id}">${runName(r)} · ${r.id.slice(0,6)}<small>${r.state} ↗</small></button>`).join('')+'</article>'
 }
 function showProfile(a){
   const credits=runs.filter(r=>r.scenario==='normal').flatMap(r=>(r.credits||[]).filter(c=>c.agent===a.name))
@@ -210,8 +237,8 @@ document.addEventListener('click',async e=>{
   }else if(run){
     try{
       const r=await read('/api/tasks/'+run)
-      $('body').innerHTML='<h2>'+scenarios[r.scenario]+'</h2><p></p><ol></ol>'
-      $('body').querySelector('p').textContent=r.brief+' · '+money(r.budget)+' · '+r.state
+      $('body').innerHTML='<h2>'+runName(r)+'</h2><p></p><ol></ol>'
+      $('body').querySelector('p').textContent=r.brief+' · '+context(r)+' · '+r.state
       timeline($('body').querySelector('ol'),r)
       $('detail').showModal()
     }catch{$('error').textContent='Could not open this run.'}
@@ -254,7 +281,7 @@ $('verify').onclick=async()=>{
     if(!ok)throw Error()
     const {format,run}=JSON.parse(envelope.payload)
     if(format!=='agenttrust.completion.v1'||run.state!=='completed')throw Error()
-    out.textContent='Verified completion · '+run.id+' · '+scenarios[run.scenario]+' · '+run.result.rows[0].name
+    out.textContent='Verified completion · '+run.id+' · '+runName(run)+' · '+(stock(run)?run.result.report:run.result.rows[0].name)
     out.className='pass'
   }catch(err){
     out.textContent=err.name==='NotSupportedError'?'Use the offline Python verifier in README.':'Verification failed. Check both files.'
@@ -266,7 +293,8 @@ function lockActions(){
   const busy=current?.state==='running'
   $('stop').hidden=!busy&&!suiteActive
   $('suite').disabled=!!busy||suiteActive
-  document.querySelectorAll('#task textarea,#task input,#task select,#run,[data-attack]').forEach(el=>el.disabled=busy||suiteActive)
+  document.querySelectorAll('#workflow,#run,[data-attack]').forEach(el=>el.disabled=busy||suiteActive)
+  showWorkflow()
 }
 $('suite').onclick=async()=>{
   if(pending||suiteActive)return
@@ -310,7 +338,9 @@ async function refresh(){
     const history=await read('/api/history')
     if(seq!==sequence)return
     if(r&&current?.id!==r.id){
-      for(const k of ['brief','budget','scenario'])$(k).value=r[k]
+      $('workflow').value=r.workflow||'laptop'
+      if(stock(r))counts.forEach((id,i)=>$(id).value=r.counts[i])
+      else for(const k of ['brief','budget','scenario'])$(k).value=r[k]
       $('priority').value=r.priority||'Auto'
       $('model').checked=r.model
       hint()
@@ -324,7 +354,7 @@ async function refresh(){
     showAvailability(data.offline||[],busy)
     $('inspect').hidden=!r
     const selected=$('auditRun').value
-    $('auditRun').innerHTML='<option value="">Latest run</option>'+history.slice(1).map(x=>`<option value="${x.id}">${scenarios[x.scenario]} · ${x.id.slice(0,8)} · ${x.state}</option>`).join('')
+    $('auditRun').innerHTML='<option value="">Latest run</option>'+history.slice(1).map(x=>`<option value="${x.id}">${runName(x)} · ${x.id.slice(0,8)} · ${x.state}</option>`).join('')
     $('auditRun').value=history.slice(1).some(x=>x.id===selected)?selected:''
     if(page==='investigate'&&!$('auditRun').value)renderAudit(r)
     defenceStats()
@@ -351,6 +381,10 @@ async function post(url,body){
 }
 $('task').onsubmit=e=>{
   e.preventDefault()
+  if($('workflow').value==='inventory'){
+    post('/api/tasks',{workflow:'inventory',brief:'Reconcile warehouse counts',counts:counts.map(id=>Number($(id).value))})
+    return
+  }
   post('/api/tasks',{brief:$('brief').value,priority:$('priority').value,budget:+$('budget').value,scenario:$('scenario').value,model:$('model').checked})
 }
 $('stop').onclick=()=>{
@@ -360,5 +394,6 @@ $('stop').onclick=()=>{
 }
 onhashchange=navigate
 navigate()
+showWorkflow()
 async function poll(){await refresh();setTimeout(poll,650)}
 poll()

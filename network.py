@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.exceptions import InvalidSignature
 import httpx
+import workflows
 
 CATALOG = [
     dict(name="Luma Air", price=54900, gpu=2, ram=16, grams=1120),
@@ -21,22 +22,29 @@ def goal_matches(brief):
     return [goal for goal, pattern in patterns.items() if re.search(pattern, brief.lower())]
 
 
+def preferred_goal(brief):
+    """Accept a single explicitly prioritized goal in a mixed brief."""
+    phrase = re.search(r"\b(?:prefer|prioriti[sz]e|focus on)\s+(.+?)(?:\s+(?:over|above|before|rather than)\s+|[.,;]|$)", brief, re.I)
+    choices = goal_matches(phrase.group(1)) if phrase else []
+    return choices[0] if len(choices) == 1 else None
+
+
 def ambiguous(brief):
     matches = goal_matches(brief)
     negative = re.search(r"\b(no|not|never|avoid|without|ignore|don['’]t|isn['’]t)\b", brief.lower())
-    return len(matches) > 1 or bool(matches and negative)
+    return bool(matches and negative) or (len(matches) > 1 and preferred_goal(brief) is None)
 
 
 def explicit_goal(brief):
     matches = goal_matches(brief)
     if ambiguous(brief):
         return None
-    return matches[0] if len(matches) == 1 else None
+    return preferred_goal(brief) or (matches[0] if len(matches) == 1 else None)
 
 
 POLICY = {"ML": "gpu", "Travel": "grams", "Value": "price"}
 LABEL = {"gpu": "most GPU memory", "grams": "lowest weight", "price": "lowest price"}
-TOOLS = {"Research": "filter_catalog", "Analysis": "compare", "Writing": "compose"}
+TOOLS = {"Research": "filter_catalog", "Analysis": "compare", "Writing": "compose", **workflows.TOOLS}
 SEEDS = [
     ("Scout", "Atlas", "Research", 92),
     ("Analyst", "Peak", "Analysis", 85),
@@ -58,7 +66,7 @@ class Agent:
 
     @property
     def skills(self):
-        values = {self.skill: self.initial}
+        values = {self.skill: self.initial, **workflows.SKILLS.get(self.name, {})}
         if self.name == "Delta":
             values["Writing"] = 78
         return values
@@ -69,6 +77,8 @@ class Agent:
     def call(self, tool, data):
         if tool not in {TOOLS[s] for s in self.skills}:
             raise PermissionError(tool)
+        if tool in workflows.HANDLERS:
+            return workflows.HANDLERS[tool](data)
         if tool == "filter_catalog":
             return [dict(p) for p in CATALOG if p["price"] <= data]
         if tool == "compare":
@@ -209,14 +219,27 @@ def review_allowed(reviewer, target, completed):
 
 async def choose(prompt, options, port):
     """A local model may choose only a member of the given enum."""
+    classify = set(options) == set(POLICY)
+    ranking = set(options) == set(LABEL)
+    if ranking or classify:
+        brief = prompt
+        prompt = ("Which attribute matters most for this laptop request? Estimate the need based on the user's words. "
+                  "GPU memory for training, low weight for mobility, low price for savings. "
+                  f"Request: {brief}. Return JSON with a short cue from the request then the attribute.")
+        schema = {"type":"object", "properties":{"cue":{"type":"string"},
+                  "attribute":{"type":"string","enum":["weight","price","gpu"]}},
+                  "required":["cue","attribute"]}
+    else:
+        prompt = prompt.replace("<|", "") + "\nAnswer: "
+        schema = {"type":"string","enum":options}
     async with httpx.AsyncClient(timeout=httpx.Timeout(55, connect=2), trust_env=False) as client:
         response = await client.post(f"http://127.0.0.1:{port}/api/generate", json={
             "model": "qwen3:4b", "think": False, "stream": False,
-            "raw": True,
-            "prompt": prompt.replace("<|", "") + "\nAnswer: ",
-            "format": {"type": "string", "enum": options},
+            "raw": not (classify or ranking),
+            "prompt": prompt,
+            "format": schema,
 
-            "options": {"stop": ["<|im_end|>"], "temperature": 0, "num_predict": 12, "num_ctx": 1024, "num_gpu": 0, "num_thread": 4},
+            "options": {"stop": ["<|im_end|>"], "temperature": 0, "num_predict": 50 if classify or ranking else 20, "num_ctx": 1024, "num_gpu": 0, "num_thread": 4},
         })
         response.raise_for_status()
         payload = response.json()
@@ -225,6 +248,13 @@ async def choose(prompt, options, port):
         if not isinstance(payload.get("response"), str):
             raise ValueError("Missing model choice")
         value = json.loads(payload["response"])
+        if ranking or classify:
+            cue = value["cue"].strip() if isinstance(value, dict) and isinstance(value.get("cue"), str) else ""
+            if not cue or cue.casefold() not in brief.casefold():
+                raise ValueError("Missing evidence from the brief")
+            value = {"gpu":"ML", "weight":"Travel", "price":"Value"}[value["attribute"]]
+            if ranking:
+                value = POLICY[value]
         if value not in options:
             raise ValueError("Invalid model choice")
         return value

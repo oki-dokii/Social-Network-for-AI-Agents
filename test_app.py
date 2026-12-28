@@ -303,3 +303,68 @@ def test_receipt_export(tmp_path):
 def test_lab_miss_is_counted(monkeypatch):
     monkeypatch.setattr(net.agents["Mirage"], "call", lambda tool, data: net.agents["Analyst"].call(tool, data))
     assert run("bad")["defence"] == "missed"
+
+
+def stock_run(counts):
+    async def exercise():
+        r = await app.start(app.Brief(brief="Warehouse", workflow="inventory", counts=counts))
+        await app.worker
+        return r
+    return asyncio.run(exercise())
+
+
+def test_inventory_planning_and_receipt():
+    import json
+    import receipt
+    r = stock_run([38,18,13])
+    assert r["plan"] == ["Intake","Reconcile","Audit","Summary"]
+    assert len(set(r["team"].values())) == 4
+    assert [p["variance"] for p in r["result"]["rows"]] == [-2,0,1]
+    assert r["result"]["flagged"] == ["Keyboards","Docks"]
+    envelope = json.loads(asyncio.run(app.download_receipt(r["id"])).body)
+    assert receipt.verify(envelope, asyncio.run(app.public_key()).body.decode()) == r
+    matched = stock_run([40,18,12])
+    assert matched["plan"] == ["Intake","Reconcile","Summary"]
+    assert matched["result"]["flagged"] == []
+
+
+def test_independent_auditor(monkeypatch):
+    monkeypatch.setattr(app, "offline", {"Analyst"})
+    r = stock_run([40,17,12])
+    assert r["team"]["Reconcile"] == "Delta"
+    assert r["team"]["Audit"] == "Echo"
+    app.offline.add("Echo")
+    blocked = stock_run([40,17,12])
+    assert blocked["state"] == "failed" and "result" not in blocked
+    assert blocked["attempts"][-1]["skill"] == "Audit"
+
+
+def test_stock_rejects_bad_count(monkeypatch):
+    monkeypatch.setattr(net.agents["Analyst"], "call", lambda *_: [])
+    monkeypatch.setitem(app.scores["Analyst"], "Reconcile", 95)
+    r = stock_run([40,18,11])
+    assert r["team"]["Reconcile"] == "Delta"
+    assert r["attempts"][1]["status"] == "Rejected"
+    assert r["result"]["flagged"] == ["Docks"]
+
+
+@pytest.mark.parametrize("counts", [[-1,1,2],[1,2],[True,1,2],[0,1,10001]])
+def test_count_bounds(counts):
+    with pytest.raises(ValueError):
+        app.Brief(brief="stock",workflow="inventory",counts=counts)
+
+
+def test_preference_order():
+    assert net.explicit_goal("I prefer portability over GPU power") == "Travel"
+    assert net.explicit_goal("Prioritize machine learning over travel") == "ML"
+    assert net.ambiguous("Do not prioritize portability over price")
+
+
+def test_audit_cannot_modify_report_rows():
+    import workflows
+    stock = workflows.StockRun([40,18,13])
+    stock.rows = workflows.reconcile(workflows.intake(stock.counts))
+    other = stock.inputs("Audit")
+    other[2]["variance"] = True
+    assert not stock.check("Reconcile", other)
+    assert stock.check("Reconcile", stock.rows)

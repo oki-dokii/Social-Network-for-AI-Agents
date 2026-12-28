@@ -33,3 +33,6 @@ A clean Git export on macOS with Python 3.12.13 passed all 27 pytest cases using
 
 ## Phase 7 regression
 37 pytest cases passed. The isolated Chrome test ran the original attacks separately and then the full suite. All seven suite runs recorded a block, including omission, reversal, duplication and ₹1 drift. Evidence counts cover the latest 50 runs, so three earlier individual verdicts plus the suite yielded ten recorded verdicts in that session. The test also stopped an in-progress suite and checked downloads, a correct receipt, edited content and an unrelated public key. The offline Python verifier rejected the same two classes of invalid input. These are controlled fixture results, not a general security rate.
+
+## Phase 8 regression
+46 automated cases passed, including an independent stock auditor, clean and mismatched counts, invalid work, bounded integer inputs, typed checks, receipt verification and explicit preference ordering. Chrome covered the seven original simulations plus four-worker and three-worker inventory runs, mobile width, reload and receipt visibility. The live model script ran separately using an in-memory ledger. The final development-set totals are in AI-LOG.md.
