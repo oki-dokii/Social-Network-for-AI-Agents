@@ -92,7 +92,11 @@ function bids(r) {
 const fixtures = {
   impersonate: [
     "Stolen name",
-    "Delta responds to a challenge issued to Scout.",
+    "Delta responds to a challenge issued to Scout (unverified blame stays Δ 0).",
+  ],
+  impersonate_signed: [
+    "Signed spoofing",
+    "Delta signs a challenge for Scout with Delta's own key. Delta loses 10; Scout stays untouched.",
   ],
   replay: ["Message replay", "Resubmit a previously accepted signed bid."],
   result: ["Tampered result", "Edit a signed research answer in transit."],
@@ -337,6 +341,19 @@ function render(data) {
         " · " +
         r.state,
     );
+  }
+  if (data.chain) {
+    const ok = data.chain.valid;
+    text(
+      "chainBadge",
+      ok
+        ? "CHAIN VERIFIED ✓ · " +
+            data.chain.length +
+            " · " +
+            data.chain.head.slice(0, 8)
+        : "CHAIN TAMPERED ✗ · #" + data.chain.broken_at,
+    );
+    $("chainBadge").style.color = ok ? "#106449" : "#b42318";
   }
   update(
     $("events"),

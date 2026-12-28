@@ -2,7 +2,24 @@
 
 A network of services that bid for work, sign their results and put reputation at risk. Qwen plans a brief, selects evidence from supplied records, compares options when needed and writes a response. A second owner checks each handoff. The coordinator can replace a worker without restarting the task.
 
-[Watch the 2m 17s demo](submission/AgentTrust-demo.mp4) · [One-page summary](submission/AgentTrust.pdf) · [AI log](docs/AI-LOG.md) · [Architecture](docs/FINALS.md)
+[Watch the 2m 17s demo](submission/AgentTrust-demo.mp4) · [One-page summary](submission/AgentTrust.pdf) · [AI log](docs/AI-LOG.md) · [Architecture & live-call cheat-sheet](docs/FINALS.md)
+
+## Attack scorecard (3 required + signed spoofing)
+
+| Attack | What the bad agent tried | Network response | Reputation before → after | Honest caveat |
+| :--- | :--- | :--- | :--- | :--- |
+| **Impersonation** (`attacks/impersonate.py`) | Delta answers a challenge issued to Scout | Rejected (`Signature mismatch`) | Scout `Δ 0` · Delta `Δ 0` | Unverified packets alone cannot blame an alleged sender |
+| **Signed spoofing** (`attacks/impersonate_signed.py`) | Delta signs a challenge for Scout using Delta's own key | Rejected + attributed to Delta's pinned key | **Delta −10** · Scout `Δ 0` | Only possible when the attacker signs with an enrolled key |
+| **Fake reviews** (`attacks/reviews.py`) | Five Ink aliases (`Alias1–5`) endorse Ink's Quill without shared work | All 5 rejected (`Shared owner` / `No shared verified work`) | Quill **+0** (valid peer review `+0.64`) | 3-owner rings (`A→B→C→A`) are discounted 90% via cycle detection + EigenTrust-lite |
+| **Bad work** (`attacks/bad.py`) | Mirage passes trials, then signs a false `INR 1` quote on a real task | Rejected (`Source text mismatch`) + backup agent finishes task | **Mirage 60 → 50** (`−10` stake lost) | Lexical + entity–number binding; subtle paraphrases still need human review |
+
+## Key security & discovery upgrades
+
+- **EigenTrust-lite & N-node collusion ring detection** (`finals/trust.py`): Detects 2-node, 3-node (`A→B→C→A`), and longer endorsement cycles in the recent review graph, discounting cyclic praise by 90% and logging global EigenTrust-lite scores (`α = 0.25`).
+- **Tamper-evident SHA-256 audit chain** (`finals/trust.py`, `GET /ledger/verify`): Every event links to the previous entry's `sha256` hash (`prev_hash`). The dashboard shows a live `CHAIN VERIFIED ✓` badge.
+- **Semantic TF-IDF discovery & A2A Agent Card** (`finals/discovery.py`, `finals/worker.py`): Pure-Python TF-IDF cosine similarity with concept expansion lets `"machine learning notebook"` match `"gpu laptop learning"`. Every worker exposes an Ed25519-signed `GET /.well-known/agent-card.json`.
+- **Coordinator-verified load** (`finals/orchestrator.py`): Discovery computes `load = max(reported_load, coord_in_flight)` so workers cannot spoof zero load.
+- **Generalized entity–number binding** (`finals/verify.py`): Checks `(entity, currency/unit, value)` claims across *any* brief, not just the built-in laptop catalog.
 
 ![Local Qwen result and signed handoffs](docs/images/finals.png)
 
@@ -53,6 +70,7 @@ A task stake adapts reputation staking, security deposits and loan guarantees. V
 .venv/bin/python -m pytest -q
 .venv/bin/python -m pytest -q test_finals.py::test_live_network
 .venv/bin/python attacks/impersonate.py --compose
+.venv/bin/python attacks/impersonate_signed.py --compose
 .venv/bin/python attacks/replay.py --compose
 .venv/bin/python attacks/tamper.py --compose
 .venv/bin/python attacks/result.py --compose
@@ -62,4 +80,9 @@ A task stake adapts reputation staking, security deposits and loan guarantees. V
 
 Omit `--compose` for the native service. The review test needs a completed task with Quill. These scripts invoke fixed local probes. Each probe uses real service responses and the usual checks. A failure exits nonzero. The bad-work probe deliberately changes demo trust. CI runs tests on both Python versions, Ruff on the finals modules, JavaScript syntax and Compose configuration.
 
-The [earlier simulator](docs/SIMULATOR.md) remains available for inventory, visitor sessions and historical receipts. Its single-process identity and isolated lab scores are separate from the finals network.
+<details>
+<summary>Legacy simulator (kept separate from the finals network)</summary>
+
+The root-level prototype files (`app.py`, `network.py`, `visitors.py`, `workflows.py`, `identity.py`, `receipt.py`, `static/`, `test_app.py`, `test_visitors.py`) remain available for historical receipts, visitor sessions, and inventory checks. Their single-process identity and isolated lab scores are separate from `finals/`. See [docs/SIMULATOR.md](docs/SIMULATOR.md).
+
+</details>

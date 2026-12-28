@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import httpx
 import pytest
 
+from finals.discovery import semantic_match
 from finals.protocol import (
     BRIEF,
     SERVICES,
@@ -18,8 +19,8 @@ from finals.protocol import (
     worker_module,
     worker_port,
 )
-from finals.trust import DAY, Ledger
-from finals.verify import check, check_trial
+from finals.trust import DAY, Ledger, eigentrust_scores
+from finals.verify import check, check_entity_number_bindings, check_trial
 
 
 def test_grounding():
@@ -64,6 +65,53 @@ def test_decay_escrow_and_collusion(tmp_path):
     rate("A", "B", 4)
     with pytest.raises(Rejected):
         rate("A", "B", 5)
+
+
+def test_three_node_collusion_ring_and_hash_chain(tmp_path):
+    book = Ledger(tmp_path / "ring")
+    for name in ["A", "B", "C"]:
+        book.cards[name] = dict(
+            owner=name, scores={"Research": 60}, updated={"Research": time.time()}
+        )
+
+    def rate(a, b, i):
+        return book.review(
+            dict(proofs={x: {"skill": "Research"} for x in "ABC"}, proof="ok", work=i),
+            a,
+            b,
+            dict(target=b, stars=5, proof="ok"),
+        )
+
+    assert rate("A", "B", 1) == 0.6
+    # B is now 60.6 -> round(60.6 / 100, 2) == 0.61
+    assert rate("B", "C", 2) == 0.61
+    # Closing the 3-node ring A -> B -> C -> A is discounted by 90%.
+    assert rate("C", "A", 3) == 0.06
+    scores = eigentrust_scores(book.data["reviews"])
+    assert set(scores) == {"A", "B", "C"}
+    assert abs(sum(scores.values()) - 1.0) < 0.01
+
+    assert book.verify_chain()["valid"] is True
+    book.data["chain"][1]["message"] = "Tampered log entry"
+    broken = book.verify_chain()
+    assert broken["valid"] is False and broken["broken_at"] == 1
+
+
+def test_semantic_discovery_and_general_bindings():
+    gpu_score = semantic_match("machine learning notebook under budget", "gpu laptop learning", 90)
+    travel_score = semantic_match("machine learning notebook under budget", "travel schools", 90)
+    assert gpu_score > travel_score
+
+    evidence = [
+        "Alpha Phone costs INR 20000 with 6 GB memory.",
+        "Beta Phone costs INR 35000 with 12 GB memory.",
+    ]
+    # Swapped price and swapped unit on a NON-catalog brief are both caught.
+    with pytest.raises(Rejected, match="Product and price disagree"):
+        check_entity_number_bindings(evidence, "Alpha Phone costs INR 35000.")
+    with pytest.raises(Rejected, match="GB value disagree"):
+        check_entity_number_bindings(evidence, "Alpha Phone has 12 GB memory.")
+    check_entity_number_bindings(evidence, "Alpha Phone costs INR 20000 with 6 GB memory.")
 
 
 @contextmanager
@@ -118,12 +166,19 @@ def live(tmp_path_factory):
         yield services
 
 
-@pytest.mark.parametrize("case", ["impersonate", "replay", "tamper", "result"])
+@pytest.mark.parametrize(
+    "case", ["impersonate", "impersonate_signed", "replay", "tamper", "result"]
+)
 def test_identity_attacks(live, case):
     c, _ = live
     verdict = c.post("/lab/" + case).json()
     assert verdict["blocked"]
-    assert verdict["trust_delta"] == 0
+    if case == "impersonate_signed":
+        assert verdict["penalized"] == "Delta"
+        assert verdict["trust_delta"] == -10
+        assert c.get("/state").json()["cards"]["Scout"]["scores"]["Research"] >= 60
+    else:
+        assert verdict["trust_delta"] == 0
     assert verdict["reason"].split(" · ")[0] == (
         "Expired or replayed challenge" if case == "replay" else "Signature mismatch"
     )

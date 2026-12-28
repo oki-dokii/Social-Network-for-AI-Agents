@@ -1,11 +1,39 @@
 """Loopback negative controls use real signed packets from enrolled services."""
 
-from .protocol import Rejected
+from .protocol import Rejected, check_signature
 from .registry import Registry
 from .verify import trial
 
 
 async def probe(reg: Registry, case: str) -> dict:
+    if case == "impersonate_signed":
+        # Known-attacker mode: Delta signs a response addressed to Scout with Delta's own key.
+        # Because Delta's valid signature proves attribution, Delta is penalized while Scout stays safe.
+        request = reg.challenge("Scout", "bid", dict(skill="Research", brief="Audit sample"))
+        try:
+            packet = await reg.send("Delta", request)
+            claimed_target = "Scout"
+            delta_pub = reg.ledger.cards["Delta"]["public"]
+            try:
+                reg.consume(request, packet)
+            except Rejected as exc:
+                # Re-verify signature against Delta's pinned key to prove who actually signed.
+                body = check_signature(delta_pub, packet)
+                if body["agent"] == "Delta":
+                    reg.ledger.change("Delta", "Research", -10)
+                    reg.ledger.log(
+                        f"Delta penalized -10 for signed impersonation attempt against {claimed_target}"
+                    )
+                    return dict(
+                        blocked=True,
+                        reason=str(exc) + " · verified signer Delta penalized -10",
+                        penalized="Delta",
+                    )
+                return dict(blocked=True, reason=str(exc))
+            return dict(blocked=False, reason="Unexpected acceptance")
+        finally:
+            reg.pending.pop(request["nonce"], None)
+
     if case == "result":
         task = dict(brief="Summarize", sources=["Verified sample"], model=False, catalog=False)
         request = reg.challenge(

@@ -19,6 +19,7 @@ class Orchestrator:
         self.run = self.book.data.get("last", {})
         self.job = None
         self.active = {}
+        self.in_flight: dict[str, int] = {}
 
     def start(self, brief: str, sources: list[str], model: bool) -> dict:
         if self.job and not self.job.done():
@@ -56,6 +57,7 @@ class Orchestrator:
         if not self.book.cards[name]["enabled"]:
             raise Rejected("Suspended")
         self.active[name] = asyncio.create_task(self.reg.call(name, action, payload))
+        self.in_flight[name] = self.in_flight.get(name, 0) + 1
         try:
             return await self.active[name]
         except asyncio.CancelledError:
@@ -63,6 +65,9 @@ class Orchestrator:
                 raise
             raise Rejected("Suspended by operator") from None
         finally:
+            self.in_flight[name] = max(0, self.in_flight.get(name, 1) - 1)
+            if not self.in_flight[name]:
+                self.in_flight.pop(name, None)
             del self.active[name]
 
     def enable(self, name: str, enabled: bool) -> None:
@@ -73,7 +78,12 @@ class Orchestrator:
 
     async def audit(self, name: str, skill: str, task: dict, result: dict) -> dict:
         offers = await rank(
-            self.reg, "Verify", task["brief"], set(), self.book.cards[name]["owner"]
+            self.reg,
+            "Verify",
+            task["brief"],
+            set(),
+            self.book.cards[name]["owner"],
+            in_flight=self.in_flight,
         )
         self.run["bids"]["Verify"] = offers
         for offer in offers:
@@ -148,7 +158,7 @@ class Orchestrator:
         excluded = set()
         self.run["stage"] = skill
         while True:
-            bids = await rank(self.reg, skill, task["brief"], excluded)
+            bids = await rank(self.reg, skill, task["brief"], excluded, in_flight=self.in_flight)
             bids = [b for b in bids if self.book.cards[b["name"]]["enabled"]]
             if not bids:
                 raise RuntimeError(f"No eligible {skill} worker left")

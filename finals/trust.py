@@ -1,12 +1,58 @@
-"""Persistent accounts, escrow settlement and review limits."""
+"""Persistent accounts, tamper-evident hash chain, escrow and EigenTrust-lite reviews."""
 
 import json
 import time
+from collections import defaultdict, deque
 from pathlib import Path
 
-from .protocol import Rejected
+from .protocol import Rejected, digest
 
 DAY = 86400
+GENESIS_HASH = "0" * 64
+
+
+def _in_cycle(edges: dict[str, set[str]], start: str, target: str) -> bool:
+    """Return True if adding edge start -> target creates a directed cycle (2, 3, or N nodes)."""
+    if start == target:
+        return True
+    seen = {target}
+    queue = deque([target])
+    while queue:
+        node = queue.popleft()
+        for nxt in edges.get(node, ()):
+            if nxt == start:
+                return True
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(nxt)
+    return False
+
+
+def eigentrust_scores(
+    reviews: list[dict], alpha: float = 0.25, steps: int = 20
+) -> dict[str, float]:
+    """EigenTrust-lite global trust vector over owner endorsement edges (damping alpha)."""
+    nodes = sorted({r["a"] for r in reviews} | {r["b"] for r in reviews})
+    if not nodes:
+        return {}
+    out_counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for r in reviews:
+        out_counts[r["a"]][r["b"]] += 1
+    prior = 1.0 / len(nodes)
+    trust = {n: prior for n in nodes}
+    for _ in range(steps):
+        nxt = {n: alpha * prior for n in nodes}
+        for src in nodes:
+            targets = out_counts.get(src)
+            if not targets:
+                for dst in nodes:
+                    nxt[dst] += (1 - alpha) * trust[src] * prior
+                continue
+            total = sum(targets.values())
+            for dst, count in targets.items():
+                nxt[dst] += (1 - alpha) * trust[src] * (count / total)
+        trust = nxt
+    return {k: round(v, 4) for k, v in trust.items()}
 
 
 class Ledger:
@@ -16,8 +62,9 @@ class Ledger:
         self.data = (
             json.loads(path.read_text())
             if path.exists()
-            else dict(cards={}, reviews=[], events=[], holds={}, rewards={})
+            else dict(cards={}, reviews=[], events=[], chain=[], holds={}, rewards={})
         )
+        self.data.setdefault("chain", [])
         self.cards = self.data["cards"]
         # A coordinator restart is not evidence against a worker.
         for hold in list(self.data["holds"]):
@@ -28,8 +75,40 @@ class Ledger:
         tmp.write_text(json.dumps(self.data))
         tmp.replace(self.path)
 
+    def _append_chain(self, message: str) -> dict:
+        chain = self.data["chain"]
+        prev_hash = chain[-1]["hash"] if chain else GENESIS_HASH
+        entry = {
+            "index": len(chain),
+            "ts": round(time.time(), 3),
+            "message": message,
+            "prev_hash": prev_hash,
+        }
+        entry["hash"] = digest(entry)
+        chain.append(entry)
+        return entry
+
+    def verify_chain(self) -> dict:
+        """Independently recompute every SHA-256 link in the audit chain."""
+        chain = self.data.get("chain", [])
+        expected_prev = GENESIS_HASH
+        for i, item in enumerate(chain):
+            if item.get("index") != i or item.get("prev_hash") != expected_prev:
+                return dict(valid=False, length=len(chain), head="", broken_at=i)
+            body = {k: item[k] for k in ("index", "ts", "message", "prev_hash")}
+            if digest(body) != item.get("hash"):
+                return dict(valid=False, length=len(chain), head="", broken_at=i)
+            expected_prev = item["hash"]
+        return dict(
+            valid=True,
+            length=len(chain),
+            head=expected_prev if chain else GENESIS_HASH,
+            broken_at=None,
+        )
+
     def log(self, message: str) -> None:
         self.data["events"] = [message] + self.data["events"][:149]
+        self._append_chain(message)
         self.save()
 
     def score(self, name: str, skill: str) -> float:
@@ -107,21 +186,23 @@ class Ledger:
         if sum(r["a"] == a for r in recent) >= 3:
             raise Rejected("Owner daily cap")
 
-        def mostly(x: str, y: str) -> bool:
-            sent = [r for r in recent if r["a"] == x]
-            return bool(sent) and sum(r["b"] == y for r in sent) / len(sent) >= 0.7
+        edges: dict[str, set[str]] = defaultdict(set)
+        for r in recent:
+            edges[r["a"]].add(r["b"])
+        in_ring = _in_cycle(edges, a, b)
 
         entry = dict(a=a, b=b, work=run["work"], time=time.time())
         recent.append(entry)
-        discount = mostly(a, b) and mostly(b, a)
+        eigentrust = eigentrust_scores(recent)
         amount = round(
-            self.score(author, proofs[author]["skill"]) / 100 * (0.1 if discount else 1),
+            self.score(author, proofs[author]["skill"]) / 100 * (0.1 if in_ring else 1),
             2,
         )
         reviews.append(entry)
         self.change(target, proofs[target]["skill"], amount)
+        ring_note = " · collusion cycle discounted 90%" if in_ring else ""
         self.log(
-            f"{author} endorsed {target} +{amount}"
-            + (" · reciprocal pair discounted 90%" if discount else "")
+            f"{author} endorsed {target} +{amount}{ring_note}"
+            f" · eigentrust {eigentrust.get(b, 0):.2f}"
         )
         return amount

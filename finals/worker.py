@@ -52,6 +52,26 @@ def profile() -> dict:
     return card()
 
 
+@app.get("/.well-known/agent-card.json")
+def agent_card() -> dict:
+    """A2A-style signed Agent Card with Ed25519 signature over canonical JSON."""
+    payload = card()
+    pub = payload["public"]
+    payload["did"] = f"did:key:{pub[:16]}"
+    payload["protocol"] = "a2a-v0.2"
+    payload["capabilities"] = {
+        "streaming": False,
+        "pushNotifications": False,
+        "stateTransitionHistory": True,
+        "verifiableReceipts": True,
+    }
+    return {
+        "protected": {"alg": "EdDSA", "typ": "agent-card+jws", "kid": payload["did"]},
+        "payload": payload,
+        "signature": app.state.key.sign(encode(payload)).hex(),
+    }
+
+
 async def generate(skill: str, task: dict) -> dict:
     instructions = {
         "Plan": "Decompose the user brief. Output a JSON object with goal (write an actionable instruction based on the request) and steps (array of skill names Research, Analyze, Write in order). Omit Analyze only for simple summaries. Recommendations always require Analyze.",

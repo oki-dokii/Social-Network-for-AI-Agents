@@ -83,18 +83,26 @@ def home():
 async def state() -> dict:
     net = app.state.net
     cards = net.book.cards
+    chain = net.book.verify_chain()
     return dict(
         cards={
             n: dict(c, scores={s: net.book.score(n, s) for s in c["skills"]})
             for n, c in cards.items()
         },
         events=net.book.data["events"],
+        chain=chain,
         holds=net.book.data["holds"],
         run=net.run,
         brief=BRIEF,
         sources=SOURCES,
         model=os.getenv("MODEL", "qwen3:4b"),
     )
+
+
+@app.get("/ledger/verify")
+async def verify_ledger() -> dict:
+    """Recompute every SHA-256 link in the audit chain and report integrity."""
+    return app.state.net.book.verify_chain()
 
 
 @app.post("/register/{name}")
@@ -144,7 +152,9 @@ async def review(author: str, target: str) -> dict:
 
 @app.post("/lab/{case}")
 async def lab(
-    case: Literal["impersonate", "replay", "tamper", "result", "reviews", "bad"],
+    case: Literal[
+        "impersonate", "impersonate_signed", "replay", "tamper", "result", "reviews", "bad"
+    ],
 ) -> dict:
     net = app.state.net
     if case == "bad":
@@ -162,7 +172,7 @@ async def lab(
     else:
         if net.job and not net.job.done():
             raise Rejected("Wait for the active task before measuring trust")
-        signer = "Delta" if case == "impersonate" else "Scout"
+        signer = "Delta" if case in ("impersonate", "impersonate_signed") else "Scout"
         before = net.book.cards[signer]["scores"]["Research"]
         result = await probe(net.reg, case)
         after = net.book.cards[signer]["scores"]["Research"]

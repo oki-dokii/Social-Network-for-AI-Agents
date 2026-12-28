@@ -55,21 +55,60 @@ def check(skill: str, task: dict, result: dict) -> None:
 
     if numbers(text) - numbers(" ".join(evidence + [task["brief"]])):
         raise Rejected("Unsupported number")
+    check_entity_number_bindings(evidence, text)
     if task.get("catalog"):
         # Only enforce this policy for the exact built-in brief and catalog.
         if skill == "Research" and set(ids) != {1, 2, 3, 4}:
             raise Rejected("Incomplete catalog")
         if skill != "Research" and (3 not in ids or "vector pro" not in text.lower()):
             raise Rejected("Expected the highest GPU memory under budget")
-        for row in task["sources"]:
-            product, tail = row.split(" costs ")
-            price = tail.split()[1]
-            pattern = (
-                re.escape(product) + r"\s*(?:costs|at|for|priced at|is|\()?\s*(?:INR|₹)\s*([\d,]+)"
-            )
-            for stated in re.findall(pattern, text, re.IGNORECASE):
-                if stated.replace(",", "") != price:
+
+
+def check_entity_number_bindings(evidence: list[str], text: str) -> None:
+    """Catch swapped entity-price/unit claims across ANY brief, not just the built-in catalog."""
+    currency = r"(?:INR|₹|\$|USD|EUR)"
+    units = r"(?:GB|MB|TB|kg|g|ms|s|%|hours|hrs)"
+    # Build entity -> set of (unit_kind, normalized_number) seen in the same cited source line.
+    entities: dict[str, set[tuple[str, str]]] = {}
+    for row in evidence:
+        cleaned = row.replace(",", "")
+        lead = re.split(
+            r"\s+(?:costs|is|at|has|offers|priced|weighs|for|:)\s+", cleaned, maxsplit=1
+        )[0]
+        entity = lead.strip()
+        if not entity or len(entity) > 48:
+            continue
+        pairs: set[tuple[str, str]] = set()
+        for num in re.findall(currency + r"\s*(\d+(?:\.\d+)?)", cleaned, re.IGNORECASE):
+            pairs.add(("money", num))
+        for num, unit in re.findall(
+            r"(\d+(?:\.\d+)?)\s*(" + units + r")\b", cleaned, re.IGNORECASE
+        ):
+            pairs.add((unit.lower(), num))
+        if pairs:
+            entities.setdefault(entity, set()).update(pairs)
+
+    text_clean = text.replace(",", "")
+    for entity, allowed in entities.items():
+        # Check currency bindings attached directly to this entity in the answer text.
+        money_pat = (
+            re.escape(entity)
+            + r"\s*(?:costs|at|for|priced at|is|\()?\s*"
+            + currency
+            + r"\s*(\d+(?:\.\d+)?)"
+        )
+        allowed_money = {num for kind, num in allowed if kind == "money"}
+        if allowed_money:
+            for stated in re.findall(money_pat, text_clean, re.IGNORECASE):
+                if stated not in allowed_money:
                     raise Rejected("Product and price disagree")
+        # Check unit bindings (e.g., GB, g, %, ms) attached directly to this entity in the answer text.
+        unit_pat = re.escape(entity) + r"[^.;\n]{0,40}?\b(\d+(?:\.\d+)?)\s*(" + units + r")\b"
+        for stated_num, stated_unit in re.findall(unit_pat, text_clean, re.IGNORECASE):
+            kind = stated_unit.lower()
+            allowed_vals = {num for k, num in allowed if k == kind}
+            if allowed_vals and stated_num not in allowed_vals:
+                raise Rejected(f"Entity and {stated_unit} value disagree")
 
 
 # A conservative English evidence gate, not a semantic entailment model.

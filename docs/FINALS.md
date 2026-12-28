@@ -37,3 +37,19 @@ The coordinator, OS, first enrollment and model server remain trusted. The host 
 Native and Compose launches provide 13 workers. The five Ink aliases have separate endpoints and private keys. The lab registers them through the normal challenge flow. They sign endorsements without verified shared work. The coordinator keeps the rejected packets with the completed run. The ownership check remains separate from the participation check. An unverified signature alone cannot identify the party to penalize, so the identity probes compare stored trust before and after without debiting the named agent.
 
 Mirage runs finals.mirage and independently returns an invented supplier price on every assignment. The coordinator submits an ordinary catalog brief. It sends no instruction to corrupt data and does not choose the winner. The ranking algorithm has no Mirage exception. Its trust can fall until it no longer wins. The rejected work packet, skill and settlement are recorded under run.rejections. The last run is replaced on the next task, while account balances persist.
+
+## 15-minute live-call cheat-sheet
+
+| Common live change | Where to edit | Exact knob / function |
+| :--- | :--- | :--- |
+| **Stake / penalty / reward size** | `finals/trust.py` | `stake()` (`-10`, guarantor `-5`) and `settle()` (`reward = 4`) |
+| **Daily trust decay rate** | `finals/trust.py` | `score()` (`0.98**days`, floor `20`) |
+| **Review daily cap & cycle discount** | `finals/trust.py` | `review()` (`>= 3`, `0.1 if in_ring else 1`) and `eigentrust_scores(alpha=0.25)` |
+| **Ledger hash-chain check** | `finals/trust.py`, `finals/api.py` | `Ledger.verify_chain()` / `GET /ledger/verify` |
+| **Discovery weights** | `finals/discovery.py` | `rank()` (`0.45 * match + 0.35 * trust + 12 / ... + 8 / ...`) |
+| **Semantic synonyms / TF-IDF** | `finals/discovery.py` | `CONCEPTS` dict and `semantic_match()` |
+| **Coordinator-verified load** | `finals/orchestrator.py` | `self.in_flight` around `dispatch()` |
+| **Add a new agent or skill** | `finals/protocol.py` | `SERVICES` dict (`name -> (owner, skills, tags)`) |
+| **Signed A2A Agent Card** | `finals/worker.py` | `GET /.well-known/agent-card.json` (`agent_card()`) |
+| **General entity–number checks** | `finals/verify.py` | `check_entity_number_bindings()` |
+| **Add a new attack probe** | `finals/attestation.py`, `finals/api.py`, `attacks/` | Add case in `probe()`, `Literal[...]` in `/lab/{case}`, and script |
