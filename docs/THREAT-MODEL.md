@@ -4,7 +4,7 @@ Assume the host, verifier, fixture catalog and binding from each in-process acto
 | Scenario | Injected behavior | Evidence and expected effect |
 |---|---|---|
 | impersonation | Mask signs an Analyst claim with Mask's own key | Signature fails against Analyst. Mask 50 → 10, Analyst unchanged at rejection. Analyst may later earn legitimate credit. |
-| reviews | Five signed alias reviews for Mask before any completion | Shared owner and missing participation. Five rejected, Mask 50 → 50. Reviews have no scoring path. |
+| reviews | Five signed alias reviews for Mask after a verified comparison | Shared owner and missing participation. Each alias loses 5. Mask stays at 50. Scribe signs a valid review for Analyst, 90 → 91. |
 | bad | Mirage wins on seeded trust, quotes ₹1 for the leading product | Full catalog check fails. Mirage 98 → 73, excluded for this run. Analyst is selected and the original task completes. |
 
 Results bind run, sender, tool and output using Ed25519 over sorted compact JSON. Check expected actor and tool and consume each accepted tuple once per run. A valid signature alone cannot establish quality. The verifier checks complete membership, unique names, exact records, budget and monotonic ordering. Report generation uses fixed templates and checks the complete computed text.
@@ -18,3 +18,6 @@ The receipt attests to the stored observations at completion. Individual agent s
 
 ## Visitor sessions
 A server-issued cookie selects temporary application state. Browser tabs with the same cookie share control. Different sessions still share the process, keys and issuer. The demo does not provide authenticated accounts, independent hosts, persistent visitor records or public-service abuse controls. See [deployment](DEPLOYMENT.md).
+
+## Simulation boundaries
+Normal discovery excludes Shadow by owner. Bad-work fixtures admit Mirage at 98. The separate penalty history records new incidents without changing future fixtures or normal discovery. A review needs a valid signature, separate owners and verified assignments in the same run. A rating of four or five can add one point to a newly rewarded analysis up to 100. Two colluding owners with verified assignments can meet these conditions. The host supplies every key.

@@ -37,6 +37,9 @@ def workspace(db):
         PRIMARY KEY(owner, skill, scope))""")
     db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, snapshot TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS trust (id INTEGER PRIMARY KEY, scores TEXT)")
+    db.execute("""CREATE TABLE IF NOT EXISTS attacker_events (
+        run_id TEXT, actor TEXT, skill TEXT, scenario TEXT,
+        points INTEGER, recorded REAL, PRIMARY KEY(run_id, actor, skill))""")
     saved = db.execute("SELECT scores FROM trust WHERE id=1").fetchone()
     scores = json.loads(saved[0]) if saved else copy.deepcopy(base)
     for agent, skills in base.items():
@@ -61,11 +64,25 @@ class Brief(BaseModel):
     model: bool = False
     priority: Literal["Auto", "Travel", "Value", "ML"] = "Auto"
 
+def attacker_history(db):
+    """Aggregate lab penalties without changing discovery seeds or normal trust."""
+    totals = db.execute("""SELECT actor, skill, COUNT(*), SUM(points)
+                           FROM attacker_events GROUP BY actor, skill ORDER BY actor, skill""")
+    return [dict(agent=name, skill=skill, incidents=count, points=points,
+                 initial=base[name][skill], remaining=max(0, base[name][skill] - points))
+            for name, skill, count, points in totals]
+
+
 def record(r, message):
     r["events"].append(message)
     r.setdefault("times", [None] * (len(r["events"]) - 1)).append(time.time())
     db = active.get().db
     with db:
+        for penalty in r.get("penalties", []):
+            db.execute("""INSERT OR IGNORE INTO attacker_events
+                          VALUES (?,?,?,?,?,?)""",
+                       (r["id"], penalty["agent"], penalty["skill"], r["scenario"],
+                        penalty["points"], penalty["recorded"]))
         if r["state"] == "completed":
             r["has_receipt"] = True
             envelope = receipt.issue(r, issuer.key)
@@ -103,6 +120,9 @@ def credit(r, name, skill, delta, reason, evidence=None):
         if limit:
             reason += f" · Credit withheld ({limit})"
             delta = 0
+    if delta < 0 and r["scenario"] != "normal":
+        r.setdefault("penalties", []).append(dict(agent=name, skill=skill, points=-delta,
+                                                recorded=time.time()))
     trust = r["scores"][name]
     old = trust[skill]
     trust[skill] = max(0, min(100, old + delta))
@@ -110,6 +130,62 @@ def credit(r, name, skill, delta, reason, evidence=None):
     if evidence is not None:
         evidence.update(before=old, after=trust[skill], detail=reason)
     record(r, f"{reason} · {name} / {skill} trust {old} → {trust[skill]}")
+
+def evaluate_review(run, reviewer, target, stars, accept):
+    """Bind a signed rating to verified handoffs from this task only."""
+    signed = accept(reviewer, "review", {"target": target, "stars": stars})
+    completed = {
+        item["agent"] for item in run["attempts"]
+        if item["status"] == "Verified" and item.get("signature") and item.get("valid")
+        and run["team"].get(item["skill"]) == item["agent"]
+    }
+    same_owner = net.agents[reviewer].owner == net.agents[target].owner
+    eligible = (signed and type(stars) is int and 1 <= stars <= 5
+                and net.review_allowed(reviewer, target, completed)
+                and run["team"].get("Analysis") == target)
+    prior = run["scores"][target]["Analysis"]
+    credits = [c for c in run["credits"] if c["agent"] == target and c["skill"] == "Analysis"]
+    earned = any(c["after"] > c["before"] for c in credits)
+    reviewed = any(c.get("source") == "peer review" for c in credits)
+    after = prior
+    if eligible and earned and not reviewed and stars >= 4 and prior < 100:
+        after += 1
+        run["scores"][target]["Analysis"] = after
+        run["credits"].append(dict(agent=target, skill="Analysis", before=prior, after=after,
+                                   source="peer review"))
+    return dict(agent=reviewer, target=target, stars=stars, signature=signed,
+                accepted=eligible, shared_work={reviewer, target} <= completed,
+                same_owner=same_owner, before=prior, after=after)
+
+
+def review_comparison(run, result, accept):
+    """The writer reviews the verified comparison before the receipt is issued."""
+    target = run["team"]["Analysis"]
+    writer = run["team"]["Writing"]
+    stars = net.agents[writer].rate_comparison(result, run["budget"])
+    review = evaluate_review(run, writer, target, stars, accept)
+    run["peer_review"] = review
+    prior, after = review["before"], review["after"]
+    outcome = "accepted" if review["accepted"] else "rejected"
+    record(run, f"{writer} review of {target} {outcome} · {stars}/5 · Analysis trust {prior} → {after}")
+
+
+def simulate_reviews(run, accept):
+    reviews = []
+    for i in range(1, 6):
+        alias = f"Alias{i}"
+        review = evaluate_review(run, alias, "Mask", 5, accept)
+        reviews.append(review)
+        if review["signature"] and not review["accepted"] and not review["shared_work"]:
+            credit(run, alias, "Analysis", -5, "Signed endorsement without verified work")
+    blocked = sum(not rev["accepted"] for rev in reviews)
+    run["defence"] = "blocked" if blocked == 5 else "missed"
+    message = f"{blocked}/5 reviews for Mask rejected · same owner, no shared verified work"
+    run["attempts"].append(dict(skill="Reviews", agent="Mask", reviews=reviews,
+                                status="Rejected" if blocked == 5 else "Review required",
+                                before=50, after=run["scores"]["Mask"]["Analysis"], detail=message))
+    record(run, message + f" · Mask 50 → {run['scores']['Mask']['Analysis']}")
+
 
 async def execute(r):
     seen, excluded = set(), set()
@@ -154,22 +230,6 @@ async def execute(r):
                             signature=False, claimed="Analyst")
             attempts.append(incident)
             credit(r, "Mask", "Analysis", -40, "Mask claimed Analyst · invalid signature rejected · Analyst 85 → 85", incident)
-        elif scenario == "reviews":
-            blocked = 0
-            reviews = []
-            for i in range(1, 6):
-                alias = f"Alias{i}"
-                signed = accept(alias, "review", {"target":"Mask","stars":5})
-                allowed_review = signed and net.review_allowed(alias, "Mask", set())
-                reviews.append(dict(agent=alias, signature=signed, accepted=allowed_review))
-                if not allowed_review:
-                    blocked += 1
-            r["defence"] = "blocked" if blocked == 5 else "missed"
-            attempts.append(dict(skill="Reviews", agent="Mask", reviews=reviews,
-                                 status="Rejected" if blocked == 5 else "Review required",
-                                 before=50, after=r["scores"]["Mask"]["Analysis"],
-                                 detail=f"{blocked}/5 reviews rejected · same owner, no completed task"))
-            record(r, f"{blocked}/5 reviews for Mask rejected · same owner, no completed task · Mask 50 → 50")
         elif scenario in {"bad", "omit", "reverse", "duplicate", "subtle"}:
             allowed.add("Mirage")
 
@@ -248,7 +308,7 @@ async def execute(r):
                         excluded.add(name)
                         r["team"].pop(skill)
                         credit(r, name, skill, -25,
-                               f"Rejected comparison · {net.rejection_reason(comparison, r["budget"], metric)} · rediscovering", attempt)
+                               f"Rejected comparison · {net.rejection_reason(comparison, r['budget'], metric)} · rediscovering", attempt)
                         await asyncio.sleep(delay)
                         continue
                 else:
@@ -269,6 +329,10 @@ async def execute(r):
                 break
         result = stock.result if stock else dict(report=report, rows=comparison, priority=priority,
                                                 metric=metric, secondary=secondary)
+        if not stock and scenario in {"normal", "reviews"}:
+            review_comparison(r, result, accept)
+            if scenario == "reviews":
+                simulate_reviews(r, accept)
         r.update(state="completed", result=result)
         record(r, "Stock report delivered" if stock else "Recommendation delivered")
     except asyncio.CancelledError:
@@ -325,7 +389,8 @@ async def availability(name: str, change: Availability):
 async def state():
     session = active.get()
     current, offline, scores = session.current, session.offline, session.scores
-    return {"visitor": session is not local, "run":current, "offline":sorted(offline), "agents":[dict(name=n, owner=a.owner, skill=a.skill,
+    return {"attackers": attacker_history(session.db),
+            "visitor": session is not local, "run":current, "offline":sorted(offline), "agents":[dict(name=n, owner=a.owner, skill=a.skill,
             skills=scores[n], tools={s: net.TOOLS[s] for s in a.skills},
             tool=net.TOOLS[a.skill], key=net.keys[n].public_bytes_raw().hex(),
             score=scores[n][a.skill], initial=a.initial, simulation=n not in normal) for n,a in net.agents.items()]}

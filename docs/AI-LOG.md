@@ -1,11 +1,11 @@
 # AI usage log
-Codex interpreted the brief, proposed the laptop scenario, wrote the architecture, implementation, UX and tests, and inspected browser results. The user chose the direction. Update this record with subsequent team changes.
+Codex interpreted the brief, proposed the laptop scenario, wrote the architecture, implementation, UX and tests, and inspected browser results. The user chose the direction.
 
 | Issue or proposal | Decision and evidence |
 |---|---|
 | Initial plan proposed Next.js, SSE and a separate frontend toolchain | Simplified to a same-origin static dashboard with polling so the demo starts with one application command. |
 | Initial scoring example used a fixed penalty for suspected fake reviews | Rejected automatic blame of a target. A rating does not prove the target controlled the reviewer. Zero credit is observable. |
-| Local Qwen requests exceeded the timeout, and the first implementation retried every stage | Changed to one failure per run before switching to rules. Tested fallback and an incorrect model metric with mocked responses. Successful live inference remains unverified. |
+| Local Qwen requests exceeded the timeout, and the first implementation retried every stage | Changed to one failure per run before switching to rules. Tested fallback and an incorrect model metric with mocked responses. Later live results are recorded below. |
 | Browser review showed the critical rejection could scroll below the visible log | Added a separate rejection summary above the history. |
 
 Qwen is optional at runtime. It can classify intent, propose a ranking metric and select a secondary comparison field. Calculations, authentication, validation and score changes stay in code. Do not describe a fallback run as model-generated.
@@ -34,3 +34,8 @@ Codex extended the app to reconcile a fictional warehouse ledger. Qwen's revised
 
 ## Phase 9
 Codex prepared a separate visitor service, session tests, an updated PDF and an 82-second Chrome walkthrough with captions. The first recording and summary covered only the laptop task. The new recording adds inspection, receipt download controls, inventory reconciliation and operator cancellation. The browser ran in rules mode. The deployment configuration was checked with a direct Uvicorn launch because no Docker daemon was available.
+
+## Submission corrections
+Codex fixed Python 3.11 parsing, added a separate penalty history and replaced an empty review participant list with verified assignments. A signed review from the writer now tests acceptance alongside five rejected aliases. The checks use rules. No new model evaluation was performed. The revised one-pager discloses the owner filter, shared host and collusion risk.
+
+The updated 88-second walkthrough shows the accepted review, the separate attacker record and the audit bonus. The final regression suite passed 52 tests on both Python 3.11 and 3.12.

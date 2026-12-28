@@ -1,7 +1,7 @@
 # AgentTrust
 A local collaboration network for Dumroo problem 2. Choose a laptop or reconcile warehouse counts. Watch the network replace an analyst who invents a price or recruit an auditor when counts disagree. All inventory and identities are fictional.
 
-[Watch the captioned demo](submission/AgentTrust-demo.mp4) · [Read the one-page summary](submission/AgentTrust.pdf) · [Judge walkthrough](docs/JUDGES.md)
+[Watch the captioned demo](submission/AgentTrust-demo.mp4) · [Read the one-page summary](submission/AgentTrust.pdf)
 
 ![AgentTrust laptop comparison](docs/images/workspace.png)
 
@@ -10,7 +10,7 @@ A local collaboration network for Dumroo problem 2. Choose a laptop or reconcile
 - **Local operator** · Persistent SQLite history and optional local Qwen. Follow the setup below.
 
 ## Run locally
-From this directory with Python 3.12 and uv installed:
+From this directory with Python 3.11 or 3.12 and uv installed:
 
 ```sh
 uv venv --python 3.12
@@ -19,7 +19,7 @@ uv pip install -r requirements.txt
 .venv/bin/uvicorn app:app --host 127.0.0.1 --port 8156
 ```
 
-Alternatively create a Python 3.12 virtual environment with venv and use its pip. Open [the workspace](http://127.0.0.1:8156) or [API explorer](http://127.0.0.1:8156/docs). Use one worker. No API keys required. The demo is unauthenticated and intended for loopback only.
+Alternatively create a Python 3.11 or 3.12 virtual environment with venv and use its pip. Open [the workspace](http://127.0.0.1:8156) or [API explorer](http://127.0.0.1:8156/docs). Use one worker. No API keys required. The demo is unauthenticated and intended for loopback only.
 
 Run the default brief, then choose each attack in Scenario and press Run task. Impersonation tests Mask's false identity, Fake reviews sends five alias ratings and Bad work triggers automatic recovery. The highlighted decision shows the intervention. Scroll through the decision timeline for context. See [test guide](docs/TESTING.md).
 
@@ -31,7 +31,7 @@ Open **Attack lab** and run one simulation at a time. Each button resets the sim
 | Button | What to look for |
 |---|---|
 | Run impersonation | Mask falls from 50 to 10. Analyst loses nothing. |
-| Run fake reviews | Five endorsements are rejected. Mask stays at 50. |
+| Run fake reviews | Five aliases lose 5 each. Mask stays at 50. Scribe’s verified review raises Analyst from 90 to 91. |
 | Run bad work | Mirage falls from 98 to 73. Analyst replaces it and verifies Vector Pro at ₹78,900. |
 
 ## Architecture
@@ -97,7 +97,16 @@ In **Investigate → Verify a receipt locally**, select the downloaded JSON and 
 
 Substitute the actual downloaded filename. Exit status 0 indicates a valid signed completion. A failed check returns status 1. A valid signature authenticates what this local issuer recorded. It cannot establish the accuracy of the model, independence of the operator, or real-world truth of the fictional data. Legacy, failed and cancelled runs have no downloadable completion receipt.
 
-## Inventory reconciliation
+## What the lab demonstrates
+Normal runs exclude the known Shadow owner. The bad-work fixtures admit Mirage with 98 starting trust. Eligible workers rank by skill trust, and only Scout does research. These scripted challenges test specific checks. They cannot establish detection of unknown attackers. The host controls all signing keys and runs fixed tools. Optional Qwen makes bounded choices.
+
+Each lab run resets its scores. **Attack lab → Attacker record** totals new penalties separately without affecting discovery. Two bad-work runs show Mirage at 48 cumulatively, while each run shows 98 → 73. Operator history survives restarts. Visitor history expires with the session.
+
+On normal laptop tasks and in the review challenge, the writer checks the comparison and signs a rating. Both agents need verified work on the same task and different owners. A high rating adds at most one point when the analysis earned fresh credit. Two participating owners could still collude.
+
+## Bonus · Inventory reconciliation
+The idea came from warehouse recounts. Bring in a second checker only when the first count disagrees with the books.
+
 In **Workspace → Task type**, select **Inventory reconciliation**. The fictional warehouse has 40 keyboards, 18 monitors and 12 docks on its books. Try these physical counts in that order.
 
 | Counts | Expected behavior |

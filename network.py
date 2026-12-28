@@ -74,6 +74,14 @@ class Agent:
     def sign(self, body):
         return self.key.sign(encode(body))
 
+    def rate_comparison(self, result, budget):
+        if "Writing" not in self.skills:
+            raise PermissionError("Only the assigned writer reviews a comparison")
+        metric = POLICY[result["priority"]]
+        expected = sorted((p for p in CATALOG if p["price"] <= budget),
+                          key=lambda p: p[metric], reverse=metric == "gpu")
+        return 5 if result["rows"] == expected and result["metric"] == metric else 1
+
     def call(self, tool, data):
         if tool not in {TOOLS[s] for s in self.skills}:
             raise PermissionError(tool)

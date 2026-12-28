@@ -48,3 +48,6 @@ The workflow field defaults to laptop. Inventory requests require three integer 
 
 ## Phase 9 sessions
 The local entry point defaults to a file-backed workspace. The separate visitor process binds each API request to an in-memory workspace through a ContextVar. Child asyncio tasks inherit that binding. Each workspace owns its SQLite connection, score map, active task, worker and offline set. Fixture keys and receipt issuer remain process-wide. See [deployment](DEPLOYMENT.md) for limits and restart behavior.
+
+## Review and penalty evidence
+GET /api/state includes attackers grouped by agent and skill with incidents, points, initial and remaining. SQLite stores each new penalty once per run, actor and skill alongside the run snapshot. Earlier snapshots are unchanged. Normal and review-scenario laptop completions include peer_review with signature status, eligibility, stars and before/after trust. This is an internal handoff. There is no public ratings endpoint.

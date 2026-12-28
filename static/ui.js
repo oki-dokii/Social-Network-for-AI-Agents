@@ -17,12 +17,12 @@ const pages={
   directory:['Agent directory','Inspect ownership, permissions and identity. Sandbox agents only participate in attacks.'],
   investigate:['Trust investigation','Inspect the recorded checks, candidate rankings and trust changes for each handoff.'],
   trust:['Reputation','Network trust excludes attacks. History covers the latest 50 runs.'],
-  lab:['Attack lab','Each simulation starts with fresh scores and uses the default ₹80,000 machine learning brief.']
+  lab:['Attack lab','Lab runs reset scores and use a ₹80,000 brief. Normal discovery excludes Shadow. Bad-work tests admit Mirage at 98 trust.']
 }
 const scenarios={normal:'Normal run',impersonation:'Impersonation',reviews:'Fake reviews',bad:'Bad work',omit:'Missing winner',reverse:'Reversed ranking',duplicate:'Duplicate product',subtle:'Price drift'}
 const attacks={
   impersonation:'Mask signs a message using Analyst’s identity.',
-  reviews:'Five aliases endorse Mask without verified work.',
+  reviews:'Compare five alias ratings with a verified teammate’s review.',
   bad:'Mirage invents a ₹1 price. Watch the team find a replacement.',
   omit:'The analyst leaves out the best affordable laptop.',
   reverse:'All products are correct, but the ranking is backwards.',
@@ -80,6 +80,13 @@ function renderAudit(r){
   if(r?.has_receipt)$('saveReceipt').href='/api/tasks/'+r.id+'/receipt'
   $('summary').textContent=r ? [runName(r),r.id.slice(0,8),r.state,r.brief,context(r)].join(' · ') : 'Run a task to collect evidence.'
   if(!r)return
+  if(r.peer_review){
+    const v=r.peer_review
+    const block=document.createElement('article')
+    block.innerHTML='<h2>Peer review</h2><p></p>'
+    block.querySelector('p').textContent=v.agent+' → '+v.target+' · '+v.stars+'/5 · '+(v.accepted?'Accepted':'Rejected')+' · Trust '+v.before+' → '+v.after
+    audit.append(block)
+  }
   if(!r.attempts){
     audit.innerHTML='<article><h2>Earlier run</h2><p>This run predates structured verification records. Only the original log is available.</p><ol></ol></article>'
     timeline(audit.querySelector('ol'),r)
@@ -178,6 +185,9 @@ function network(r){
     note.textContent=r.intent.source+' proposed '+r.intent.proposed+' · Applied '+r.intent.applied+' · '+r.intent.basis
     div.append(note)
   }
+  const peer=r?.peer_review
+  $('peer').hidden=!peer
+  if(peer)$('peer').textContent=peer.agent+' reviewed '+peer.target+' · '+peer.stars+'/5 '+(peer.accepted?'accepted':'rejected')+' · Trust '+peer.before+' → '+peer.after
   const calls=r?.decisions?.filter(d=>d.source==='Qwen').length
   $('mode').textContent=r?.fallback?'Rules fallback':waiting?'Qwen working':calls?'Qwen · '+calls:r?.model?'Qwen requested':'Rules'
   const blocked=r?.events.filter(e=>e.includes('Credit withheld'))||[]
@@ -198,7 +208,7 @@ function historyViews(){
   const avg=Math.round(team.reduce((s,a)=>s+a.score,0)/team.length)
   const stats=[[avg+'/100','Mean skill trust'],[normal.filter(r=>r.state==='completed').length,'Completed normal runs'],[runs.length-normal.length,'Simulation runs']]
   $('analytics').innerHTML='<div class="cards">'+stats.map(([n,t])=>`<article><b class="big">${n}</b>${t}</article>`).join('')+'</div>'+
-    '<article><h2>Trust by agent</h2><p>Normal runs in order · Scores range from 0 to 100</p>'+
+    '<article><h2>Trust by agent</h2><p>Recorded normal runs in order · Starting trust is seeded</p>'+
     team.map(a=>{
       const values=normal.map(r=>r.scores[a.name][a.skill]).filter(Number.isFinite)
       const points=values.map((v,i)=>[i*150/Math.max(1,values.length-1),36-v*.32])
@@ -366,6 +376,9 @@ async function refresh(){
     $('auditRun').value=history.slice(1).some(x=>x.id===selected)?selected:''
     if(page==='investigate'&&!$('auditRun').value)renderAudit(r)
     defenceStats()
+    $('penalties').innerHTML=(data.attackers||[]).map(row=>
+      `<div class="between list"><b>${row.agent}</b><small>${row.incidents} penalties · −${row.points} pts</small><strong>${row.initial} → ${row.remaining}</strong></div>`
+    ).join('')||'<p>No penalties recorded yet.</p>'
     network(r)
     historyViews()
     version=key

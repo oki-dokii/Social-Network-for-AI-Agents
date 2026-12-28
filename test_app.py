@@ -236,7 +236,7 @@ def test_investigation_evidence():
     assert replacement["agent"] == "Analyst" and replacement["status"] == "Verified"
     assert replacement["candidates"][-1]["reason"] == "Rejected earlier in this run"
     assert run("impersonation")["attempts"][0]["signature"] is False
-    reviews = run("reviews")["attempts"][0]["reviews"]
+    reviews = run("reviews")["attempts"][-1]["reviews"]
     assert len(reviews) == 5 and all(not rev["accepted"] for rev in reviews)
 
 
@@ -368,3 +368,77 @@ def test_audit_cannot_modify_report_rows():
     other[2]["variance"] = True
     assert not stock.check("Reconcile", other)
     assert stock.check("Reconcile", stock.rows)
+
+
+def test_attacker_ledger_survives_restart(tmp_path):
+    import subprocess
+    import sys
+    env = dict(os.environ, AGENT_DB=str(tmp_path / "ledger.db"), STEP_DELAY="0")
+    script = """
+import asyncio, app
+async def perform():
+    for scenario in ("impersonation", "bad", "bad"):
+        r = await app.start(app.Brief(scenario=scenario,brief="ML",budget=80000))
+        await app.local.worker
+        assert r["state"] == "completed"
+        if scenario == "bad":
+            assert r["scores"]["Mirage"]["Analysis"] == 73
+asyncio.run(perform())
+"""
+    subprocess.run([sys.executable, "-c", script], env=env, check=True)
+    verify = """
+import asyncio, app
+state = asyncio.run(app.state())
+ledger = {x["agent"]: x for x in state["attackers"]}
+assert ledger["Mask"]["remaining"] == 10
+assert ledger["Mirage"]["remaining"] == 48
+assert ledger["Mirage"]["incidents"] == 2
+assert app.local.scores["Mirage"]["Analysis"] == 98
+"""
+    subprocess.run([sys.executable, "-c", verify], env=env, check=True)
+
+
+def test_review_control_and_accountability():
+    r = run("reviews")
+    good = r["peer_review"]
+    assert good["shared_work"] and good["accepted"] and good["signature"]
+    assert (good["before"], good["after"]) == (90, 91)
+    assert all(not x["shared_work"] and x["same_owner"] for x in r["attempts"][-1]["reviews"])
+    assert r["scores"]["Alias1"]["Analysis"] == 45
+    assert r["scores"]["Mask"]["Analysis"] == 50
+
+
+def test_review_conditions_are_independent():
+    assert not net.review_allowed("Alias1", "Mask", {"Alias1", "Mask"})
+    assert not net.review_allowed("Scribe", "Analyst", {"Scribe"})
+    assert net.review_allowed("Scribe", "Analyst", {"Scribe", "Analyst"})
+    assert not net.review_allowed("Scribe", "Scribe", {"Scribe"})
+
+
+def test_review_cannot_farm_repeats(monkeypatch):
+    import sqlite3
+    fresh = app.workspace(sqlite3.connect(":memory:"))
+    token = app.active.set(fresh)
+    async def exercise():
+        for _ in range(2):
+            r = await app.start(app.Brief(brief="ML",budget=80000))
+            await fresh.worker
+            assert r["peer_review"]["accepted"]
+            assert r["scores"]["Analyst"]["Analysis"] == 91
+        assert r["peer_review"]["before"] == r["peer_review"]["after"]
+        assert net.agents["Scribe"].rate_comparison(dict(r["result"],rows=[]),80000) == 1
+        assert not app.evaluate_review(r,"Scribe","Analyst",5,lambda *args: False)["accepted"]
+    try:
+        asyncio.run(exercise())
+    finally:
+        fresh.db.close()
+        app.active.reset(token)
+
+
+def test_second_endorsement_cannot_stack():
+    task = run("reviews")
+    review = app.evaluate_review(task, "Scribe", "Analyst", 5, lambda *args: True)
+    assert review["accepted"]
+    assert review["before"] == review["after"] == 91
+    assert not app.evaluate_review(task, "Scribe", "Analyst", 6, lambda *args: True)["accepted"]
+    assert all(item["before"] == item["after"] == 50 for item in task["attempts"][-1]["reviews"])

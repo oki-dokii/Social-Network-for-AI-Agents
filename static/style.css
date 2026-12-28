@@ -128,3 +128,6 @@ code{overflow-wrap:anywhere;display:block;padding:12px;background:#f4f6f4;margin
 #map.four .link{width:6%}
 #map.four .node{width:20%}
 @media(max-width:950px){#map.four{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:15px}#map.four .link{display:none}#map.four .node{width:100%}}
+
+#peer{margin:0 20px 14px;background:var(--mint);border-radius:8px;padding:10px;font-size:13px}
+#penalties small{font-variant-numeric:tabular-nums}

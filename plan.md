@@ -14,7 +14,7 @@ The user selected a self-recovering AI-agent network with a fictional procuremen
 - Scribe compares two dimensions and remaining budget. Bad-work events include both the quoted and canonical prices. Rules remain the default.
 
 ## Decisions to carry forward
-One process, fixed tools, catalog as truth, no paid services. Static UI and polling replace the earlier Next.js and SSE proposal to keep setup short. A ledger snapshot replaces six normalized tables for this single-user build. No general messaging, owner verification or independent agent processes. Read AGENTS.md before changes and update this file after verification.
+One process, fixed tools, catalog as truth, no paid services. Static UI and polling replace the earlier Next.js and SSE proposal to keep setup short. A ledger snapshot replaces six normalized tables for this single-user build. No general messaging, owner verification or independent agent processes.
 
 ## Phase 3 delivery
 Four responsive views, interactive role and agent cards, animated handoffs, timestamped decisions, replayable history dialogs, normal trust charts and isolated attack launchers. History covers the newest 50 snapshots. Earlier records retain sequence numbers and lack structured credits. Verified 17 pytest cases plus check_ui.py at 1440 and 390 px. Reload open browser tabs to pick up changed static assets.
@@ -23,7 +23,7 @@ Four responsive views, interactive role and agent cards, animated handoffs, time
 File-backed identities persist from first enrollment. Existing runs remain, new reward limits start now. Repeat rewards are blocked by owner, skill, goal and shortlist, plus a two-per-day rolling limit. Delta supports Analysis and Writing. Invalid comparisons trigger safe rejection and a new candidate. Mixed and negated signals request a ranking priority. Verified 27 pytest cases plus isolated desktop and mobile Chrome checks.
 
 ## Phase 5 delivery
-Clean source export with Python 3.12.13 passed 27 tests and the optional Chrome suite. Recorded a captioned rules-mode walkthrough, rendered a single A4 page and rehearsed the Delta score change in a disposable copy. See submission/ and docs/JUDGES.md. Finalist demo should use a fresh ledger. Evidence for live Qwen is in docs/AI-LOG.md. No contest entry was submitted.
+Clean source export with Python 3.12.13 passed 27 tests and the optional Chrome suite. Recorded a captioned rules-mode walkthrough, rendered a single A4 page. See submission/.  Finalist demo should use a fresh ledger. Evidence for live Qwen is in docs/AI-LOG.md. No contest entry was submitted.
 
 ## Phase 6 delivery
 Availability controls for normal runs, saved candidate decisions and the Investigate dashboard shipped after the initial demo. 30 pytest cases and the expanded desktop/mobile Chrome script passed. The Phase 5 recording remains the baseline walkthrough. The local ZIP should be rebuilt from each release commit.
@@ -36,3 +36,9 @@ Two bounded workflows share ranking, permissions, rejection handling, trust and 
 
 ## Phase 9 release
 Visitor mode lives in visitors.py and must run as a separate process with one worker. The existing local operator workspace remains persistent. See docs/DEPLOYMENT.md. Updated video, PDF, README images and judge guide are in the repository. Tests cover 47 Python cases and both Chrome entry points. The Docker daemon was unavailable. The deployment file set was tested directly with Uvicorn. No hosting service was provisioned and no contest submission was made. Keep private keys, local ledgers and generated ZIP files out of Git.
+
+## Submission corrections
+Python 3.11 and 3.12 pass 52 tests. Operator and visitor browser checks pass. The lab tracks cumulative penalties independently of discovery. Signed writer reviews now use verified shared work. Keep Shadow excluded in normal runs for reproducibility and disclose this limitation. The bonus is the discrepancy-triggered auditor.
+
+## Finals backlog
+Separate agent processes and keys, add registration, verify model-generated analysis, test trust decay and probation, add per-agent interruption and split execute into workflow steps. Keep the recorded score history distinct from seeded values.

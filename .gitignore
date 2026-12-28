@@ -6,3 +6,6 @@ __pycache__/
 .DS_Store
 *.agentkeys/
 /AgentTrust-submission.zip
+
+/AGENTS.md
+/docs/JUDGES.md

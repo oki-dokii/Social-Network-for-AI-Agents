@@ -18,6 +18,7 @@ def exercise(page):
     page.keyboard.press("Escape")
     page.click("#run")
     page.wait_for_selector("#result details")
+    expect(page.locator("#peer")).to_contain_text("90 → 91")
     page.screenshot(path="/tmp/agenttrust-desktop.png")
     page.fill("#brief", "cheap portable laptop")
     page.click("#run")
@@ -58,6 +59,10 @@ def exercise(page):
         page.click(f'[data-attack="{case}"]')
         expect(page.locator("#evidence")).to_contain_text(evidence, timeout=10000)
         expect(page.locator("#state")).to_have_text("completed",timeout=10000)
+        if case == "reviews":
+            expect(page.locator("#peer")).to_contain_text("90 → 91")
+            expect(page.locator("#penalties")).to_contain_text("Alias5")
+    expect(page.locator("#penalties")).to_contain_text("Mirage")
     page.locator(".network").scroll_into_view_if_needed()
     page.screenshot(path="/tmp/agenttrust-mobile.png")
     page.click('#inspect')

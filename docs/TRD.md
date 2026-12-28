@@ -1,6 +1,6 @@
 # Technical requirements
 ## Deployment boundary
-Run one FastAPI worker on loopback with Python 3.12. Serve static HTML, CSS and JavaScript from the same origin. This removes a Node build and a separate frontend server from the demo. SQLite holds run snapshots and normal trust. Use local Qwen through Ollama only when selected. The deterministic path needs no inference service.
+Run one FastAPI worker on loopback with Python 3.11 or 3.12. Serve static HTML, CSS and JavaScript from the same origin. This removes a Node build and a separate frontend server from the demo. SQLite holds run snapshots and normal trust. Use local Qwen through Ollama only when selected. The deterministic path needs no inference service.
 
 ## Components
 | Component | Contract | Failure handling |
