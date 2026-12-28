@@ -50,3 +50,23 @@ flowchart LR
 ```
 
 A rejected output is excluded and the same stage is offered to another eligible worker. No stock adjustments are performed.
+
+## Finals service network
+```mermaid
+flowchart LR
+    N[New service] --> C[Challenge and key pin]
+    C --> T[Probation and trials]
+    T --> B[Signed bids]
+    Q[Qwen plan] --> B
+    B --> E[Hold stake and guarantee]
+    E --> W[Signed work]
+    W --> V{Source checks and second owner}
+    V -->|Fail| L[Forfeit and exclude]
+    L --> B
+    V -->|Pass| R[Release stake and apply reward cap]
+    R -->|Next skill| B
+    R -->|Complete| P[Signed peer endorsement]
+    E -->|Operator stop| F[Refund pending hold]
+```
+
+See [the finals architecture](docs/FINALS.md) for the live worker flow. The earlier diagrams describe the simulator.

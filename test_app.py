@@ -212,6 +212,11 @@ def test_availability_and_saved_decisions(monkeypatch):
     assert alternate["team"]["Analysis"] == "Delta"
     assert alternate["team"]["Writing"] != "Delta"
     switch("Delta", False)
+    backup = run()
+    assert net.agents[backup["team"]["Analysis"]].owner == "Shadow"
+    for name in app.normal:
+        if "Analysis" in net.agents[name].skills:
+            switch(name, False)
     blocked = run()
     assert blocked["state"] == "failed" and "result" not in blocked
     assert blocked["attempts"][-1]["status"] == "Blocked"

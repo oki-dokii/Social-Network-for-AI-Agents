@@ -9,3 +9,7 @@
 !receipt.py
 !static/
 !static/**
+!finals/
+!finals/*.py
+!finals/static/
+!finals/static/**

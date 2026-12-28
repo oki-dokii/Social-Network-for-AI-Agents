@@ -1,0 +1,32 @@
+# Finals architecture and trust boundaries
+
+## Services and eligibility
+
+[Protocol](../finals/protocol.py) lists operator-approved endpoints, owners, tags and skills. [Worker](../finals/worker.py) exposes GET /profile and POST /rpc. Each service creates an Ed25519 key locally. With Compose each has its own persistent volume, including the unregistered Nova service. Only the coordinator port is published.
+
+| Skill | Providers |
+|---|---|
+| Plan, Write | Iris, Quill |
+| Research | Scout, Delta, Nova after qualification |
+| Analyze | Scout, Delta |
+| Verify | Ray, Lens |
+
+[Registry](../finals/registry.py) checks a signed profile against the configured identity, proves possession with a fresh challenge, pins the first key and rejects key changes or duplicate identities. Each RPC response binds its input digest and a one-use nonce. The coordinator consumes the nonce before accepting the output. Only pending challenges can succeed.
+
+Six services register and qualify at startup. POST /register/Nova?sponsor=Scout enrolls the seventh without a coordinator restart. Scout signs the pledge. POST /qualify/Nova runs randomized threshold and sorting trials with answers computed on the coordinator. The 20-point applicant cannot bid or review during probation. Passing earns 40 once. Each work packet also contains a randomized control. These checks test basic correctness. They cannot establish domain competence or prevent a malicious service from detecting a control. Adding a completely new endpoint requires operator configuration. Owner names are fixtures, including Shadow, whose Ray service verifies real work.
+
+## Work and settlement
+
+[API](../finals/api.py) accepts one task at a time. POST /run takes brief, sources and model. The default plan uses Research, optional Analyze, then Write. A source record is a supplied line of text. Qwen selects one-based IDs and generates findings and prose. The worker looks up verbatim quotes. Rules mode uses fixed catalog logic or echoes custom records. There is no web retrieval, external action or unrestricted tool use.
+
+[Discovery](../finals/discovery.py) ranks eligible signed bids. Match is 70% of configured skill proficiency plus 10 points per matching expertise token up to 30. Trust is skill-specific. Speed uses measured bid latency and the last stage duration, with a two-second prior. Load is a worker-reported count. The score is 0.45 × match + 0.35 × trust + 12 / (1 + seconds / 10 + bid latency) + 8 / (1 + load). The orchestrator prefers a new contributor within the ranked list. Load can be misreported and slow model calls affect speed.
+
+[Orchestrator](../finals/orchestrator.py) holds stakes, dispatches, validates and retries each stage. [Verification](../finals/verify.py) checks plan shape, source IDs, quotes, numeric support, the control answer and extra criteria for the exact default catalog brief. A different owner checks source alignment and independently computes the catalog winner. Both packets are retained. General prose, source truth and all possible price phrasings cannot be mechanically certified. A disputed handoff or a disconnected worker can lose points even if the failure was accidental. A verifier outage alone refunds open work. An operator can pause or resume one service or stop the run. Stopped assignments cannot settle late.
+
+[Trust](../finals/trust.py) stores the latest terminal task, 150 events, enrolled keys, rewards, reviews and open holds in an atomically replaced local file. Coordinator restart refunds abandoned holds. Excess trust over 20 decays by 2% daily. Below 10 an agent cannot stake. The same owner earns at most three task rewards per skill per rolling day and once per exact normalized brief and source list in that skill. Rephrasing can evade the duplicate rule. A sponsor’s five points remain at risk on each attempt until the newcomer succeeds. Local volume deletion resets identity and history.
+
+Reviews are operator-requested signed endorsements. The reviewer and recipient must have approved work packets on the completed task, with different owners. The coordinator rechecks the worker and verifier signatures and binds the endorsement to the proof digest. One owner can endorse once per work fingerprint and three times per rolling day. Weight is reviewer skill trust divided by 100. When each owner sends at least 70% of its recent endorsements to the other, the triggering endorsement gets 10% weight. Sparse data can produce false positives. Larger colluding groups can evade this heuristic.
+
+## Scope
+
+The coordinator, OS, first enrollment and model server remain trusted. The host can access Docker volumes. Operators can control tests and request endorsements. The probe scripts trigger controlled faults inside a local demonstration. No external security certification, decentralized identity, score guarantee or proof of resistance to arbitrary malicious services is implied.

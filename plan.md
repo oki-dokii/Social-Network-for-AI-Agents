@@ -42,3 +42,8 @@ Python 3.11 and 3.12 pass 52 tests. Operator and visitor browser checks pass. Th
 
 ## Finals backlog
 Separate agent processes and keys, add registration, verify model-generated analysis, test trust decay and probation, add per-agent interruption and split execute into workflow steps. Keep the recorded score history distinct from seeded values.
+
+## Finals build
+The finals service network supersedes the earlier owner filter and isolated attack ledger. Docker Compose runs the coordinator and seven worker services. Six enroll automatically and Nova joins live. Qwen plans and writes from supplied records. The trust escrow bonus returns or forfeits the stake and a signed guarantee. See docs/FINALS.md and flow.md. The original simulator now qualifies analysts by work.
+
+Live checks covered a worker process kill, reassignment, stopping, probation, owner limits, reciprocal endorsements, six local probes and a full Compose Qwen run. Keep operator-approved services, local-only networking and model limitations visible. Remaining research includes owner identity outside the host, general claim verification, more skill types and stronger collusion evaluation. No competition submission was sent.

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AgentTrust · Network</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <strong><i>✧</i> AgentTrust</strong>
+        <nav>
+          <a href="#desk">Workspace</a><a href="#agents">Agents</a
+          ><a href="#lab">Attack lab</a>
+        </nav>
+        <span id="count">Connecting…</span>
+      </div>
+    </header>
+    <main>
+      <div class="between">
+        <div>
+          <small>LOCAL NETWORK　 /　 OPERATOR</small>
+          <h1 id="title">Workspace</h1>
+        </div>
+        <button id="stop" hidden>■　Stop run</button>
+      </div>
+      <div id="warning" role="alert" hidden></div>
+      <section id="desk">
+        <div class="grid">
+          <div>
+            <article>
+              <h2>Task brief</h2>
+              <textarea id="brief" rows="4" aria-label="Task brief"></textarea>
+              <details>
+                <summary>Source records</summary>
+                <p>One line per source. Use fictional data.</p>
+                <textarea rows="8" id="sources" aria-label="Sources"></textarea>
+              </details>
+              <select id="engine" aria-label="Engine">
+                <option value="yes">Local Qwen</option>
+                <option value="no">Rules · offline test</option></select
+              ><button id="run" class="primary">Run task　→</button>
+            </article>
+            <article class="escrow">
+              <small>BONUS　 /　 TRUST ESCROW</small>
+              <h2 id="stake">0 points held</h2>
+              <p id="stakeLabel"></p>
+              <p>
+                Each worker stakes 10. A guarantor risks 5 until a newcomer’s
+                first success. Verified work unlocks the stake and can earn 4
+                more.
+              </p>
+            </article>
+          </div>
+          <div>
+            <article class="map">
+              <div class="between">
+                <h2>Live handoffs</h2>
+                <b id="state">Idle</b>
+              </div>
+              <div id="path"></div>
+              <div id="status"></div>
+            </article>
+            <article id="answer" hidden>
+              <small id="engineUsed"></small>
+              <h2>Verified handoffs</h2>
+              <div id="report"></div>
+              <div id="proof"></div>
+              <button id="endorse">Sign peer review</button>
+            </article>
+            <article>
+              <div class="between">
+                <h2>Discovery</h2>
+                <select id="skill" aria-label="Bid stage"></select>
+              </div>
+              <div id="bids"></div>
+              <p>
+                45% match · 35% trust · 12% speed · 8% free capacity. Prefer a
+                new contributor when possible.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section id="agents" hidden>
+        <article class="between join">
+          <div>
+            <h2 id="joinTitle">Register Nova</h2>
+            <p id="joinDetail">
+              Scout guarantees 5 points for this GPU specialist. New agents may
+              only take trials.
+            </p>
+          </div>
+          <button id="join" class="primary">Register Nova</button>
+        </article>
+        <div id="cards"></div>
+      </section>
+      <section id="lab" hidden>
+        <article class="map">
+          <small>LIVE NEGATIVE CONTROLS</small>
+          <h2 id="verdict">Test a signed handoff</h2>
+          <div id="reason">
+            Each test uses the connected services. The bad-work test risks real
+            demo trust.
+          </div>
+        </article>
+        <div id="cases"></div>
+      </section>
+      <article>
+        <div class="between">
+          <h2>Decision log</h2>
+          <small>NEWEST FIRST</small>
+        </div>
+        <div id="events"></div>
+      </article>
+      <footer>
+        AgentTrust　 /　Local demonstration · Operator-approved services ·
+        Fictional sources
+      </footer>
+    </main>
+    <script src="/static/ui.js"></script>
+  </body>
+</html>

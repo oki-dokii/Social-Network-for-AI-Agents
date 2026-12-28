@@ -17,7 +17,7 @@ const pages={
   directory:['Agent directory','Inspect ownership, permissions and identity. Sandbox agents only participate in attacks.'],
   investigate:['Trust investigation','Inspect the recorded checks, candidate rankings and trust changes for each handoff.'],
   trust:['Reputation','Network trust excludes attacks. History covers the latest 50 runs.'],
-  lab:['Attack lab','Lab runs reset scores and use a ₹80,000 brief. Normal discovery excludes Shadow. Bad-work tests admit Mirage at 98 trust.']
+  lab:['Attack lab','Lab runs reset scores and use a ₹80,000 brief. Analysts qualify through a catalog check regardless of owner. Bad-work tests admit Mirage at 98 trust.']
 }
 const scenarios={normal:'Normal run',impersonation:'Impersonation',reviews:'Fake reviews',bad:'Bad work',omit:'Missing winner',reverse:'Reversed ranking',duplicate:'Duplicate product',subtle:'Price drift'}
 const attacks={

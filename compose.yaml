@@ -1,0 +1,81 @@
+x-node: &node
+  image: agenttrust-finals:1
+  pull_policy: never
+  restart: unless-stopped
+
+services:
+  network:
+    <<: *node
+    build:
+      context: .
+      dockerfile: Dockerfile.finals
+    ports: ["127.0.0.1:8310:8000"]
+    command: ["python","-m","uvicorn","finals.api:app","--host","0.0.0.0","--port","8000"]
+    volumes: ["ledger:/data"]
+    environment:
+      MODEL: ${MODEL:-qwen3:4b}
+  iris:
+    <<: *node
+    volumes: ["iris:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AGENT: Iris
+      MODEL: ${MODEL:-qwen3:4b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  quill:
+    <<: *node
+    volumes: ["quill:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AGENT: Quill
+      MODEL: ${MODEL:-qwen3:4b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  scout:
+    <<: *node
+    volumes: ["scout:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AGENT: Scout
+      MODEL: ${MODEL:-qwen3:4b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  delta:
+    <<: *node
+    volumes: ["delta:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AGENT: Delta
+      MODEL: ${MODEL:-qwen3:4b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  ray:
+    <<: *node
+    volumes: ["ray:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AGENT: Ray
+      MODEL: ${MODEL:-qwen3:4b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  lens:
+    <<: *node
+    volumes: ["lens:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AGENT: Lens
+      MODEL: ${MODEL:-qwen3:4b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  nova:
+    <<: *node
+    volumes: ["nova:/data"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      AGENT: Nova
+      MODEL: ${MODEL:-qwen3:4b}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+volumes:
+  ledger:
+  iris:
+  quill:
+  scout:
+  delta:
+  ray:
+  lens:
+  nova:

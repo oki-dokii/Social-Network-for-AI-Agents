@@ -27,7 +27,17 @@ issuer = SimpleNamespace(key=Ed25519PrivateKey.generate())
 load_keys(db, database, {**net.agents, "receipt-issuer": issuer})
 net.keys.update({n: a.key.public_key() for n, a in net.agents.items()})
 base = {n: a.skills for n, a in net.agents.items()}
-normal = {n for n,a in net.agents.items() if a.owner != "Shadow"}
+
+
+def qualifies(agent: net.Agent) -> bool:
+    """Check the simulator's analysis capability without relying on owner identity."""
+    if "Analysis" not in agent.skills:
+        return True
+    rows = [dict(p) for p in net.CATALOG if p["price"] <= 70000]
+    return net.valid(agent.call("compare", (rows, "gpu")), 70000, "gpu")
+
+
+normal = {name for name, agent in net.agents.items() if qualifies(agent)}
 
 
 def workspace(db):
